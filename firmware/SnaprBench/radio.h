@@ -1,0 +1,61 @@
+// SNAPR (same file in SnaprTarget and SnaprBench: keep them identical): LoRa radio (SX1262 + the V4's front end) and the packets. Packet layout: PROTOCOL.md.
+#pragma once
+#include <Arduino.h>
+
+static const uint8_t PKT_MAGIC = 0x53;   // 'S'
+static const uint8_t PKT_VERSION = 1;
+
+#pragma pack(push, 1)
+struct PktHeader {
+  uint8_t magic, version;
+  char type;            // 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config (bench -> target)
+  uint16_t pairId;
+  uint16_t seq;
+};
+struct PktHit {
+  PktHeader h;
+  int16_t xMm, yMm;     // where the bullet crossed the mic plane, frame coordinates (paper), mm
+  uint8_t flags;        // bits 0-3 mics that fired; 4 bad fit; 5 solved on 3 mics; 6 tilt used; 7 GPS time valid
+  uint16_t rmsTenthUs;  // leftover misfit, 0.1 us
+  int16_t leanCdeg, rollCdeg;   // frame tilt at the shot, 0.01 deg
+  uint8_t swayTenthDeg; // frame sway over the last 4 s, 0.1 deg
+  uint16_t dtQuarterUs[4];      // each mic's arrival after the earliest, 0.25 us; 0xFFFF = didn't fire
+  uint16_t pulseUs;     // median comparator pulse length, us (crack vs blast check)
+  uint32_t utcSecOfDay; // GPS: UTC second the bullet crossed in (0xFFFFFFFF = no GPS)
+  uint32_t usIntoSec;   // GPS: microseconds into that second
+  uint16_t batteryMv;
+};
+struct PktStatus {
+  PktHeader h;
+  uint16_t batteryMv;
+  int16_t leanCdeg, rollCdeg;
+  uint8_t swayTenthDeg;
+  uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix
+  uint8_t sats;
+  uint8_t micDead;      // bits 0-3: mic missed the last 3 shots the others heard
+  uint8_t micRestLow;   // bits 0-3: comparator LOW at rest (trigger level too close to rest)
+  uint16_t frameWMm, frameHMm;
+  int16_t tempTenthC;
+  uint16_t speedFps;
+  uint16_t shots;
+  uint32_t uptimeS;
+  int8_t chipTempC;
+};
+struct PktAck {
+  PktHeader h;          // seq = the packet being acknowledged
+};
+struct PktConfig {
+  PktHeader h;
+  uint16_t frameWMm, frameHMm;  // 0 = leave as is
+  int16_t tempTenthC;           // -32768 = leave as is
+  uint16_t speedFps;            // 0 = leave as is
+  int16_t descentCdeg;          // -32768 = leave as is
+  uint8_t limitFt;              // 255 = leave as is
+  uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN
+};
+#pragma pack(pop)
+
+bool radioBegin();
+bool radioSend(const void *pkt, size_t len);          // transmit now, then back to listening
+int radioReceive(uint8_t *buf, size_t maxLen);        // a packet waiting? returns its length, else 0
+float radioLastRssi();

@@ -1,0 +1,333 @@
+// SNAPR shot simulator: runs the real target and bench programs side by side on the Mac and shoots at them.
+//
+// A made-up range: the shooter at the bench, the frame RANGE yards away. For each shot the world works out, from
+// its own physics (not the firmware's), when each of the target's four mics hears the bullet's crack and the
+// muzzle blast, and when the bench mic hears the shot. Those become comparator edges on the boards' capture
+// pins. The GPS gives each board a pulse each second and its NMEA text; the radio carries packets with real
+// LoRa air time; a fake phone connects over Bluetooth, sends settings and reads what the bench sends.
+// At the end every hit Range Book would get is checked against the truth.
+//
+// Build and run:  make -C firmware/sim && firmware/sim/snapr_sim          (options: snapr_sim --help)
+#include "sim.h"
+#include <cstring>
+
+namespace tgt {
+extern HardwareSerial Serial, Serial1;
+void setup();
+void loop();
+#include "../SnaprTarget/config.h"
+}
+namespace bnch {
+extern HardwareSerial Serial, Serial1;
+void setup();
+void loop();
+#include "../SnaprBench/config.h"
+}
+
+static const char *HIT = "bac90002-31a3-4253-8e7f-46e05b0e1f96";
+static const char *STATUS = "bac90003-31a3-4253-8e7f-46e05b0e1f96";
+static const char *CMD = "bac90004-31a3-4253-8e7f-46e05b0e1f96";
+static const char *SHOT = "bac90005-31a3-4253-8e7f-46e05b0e1f96";
+
+static const double IN = 0.0254, FT = 0.3048, YD = 0.9144, DEG = M_PI / 180;
+static const int64_t S = 1000000000LL, MS = 1000000LL;
+
+// ---------------------------------------------------------------- options
+struct Opts {
+  int shots = 12;
+  uint64_t seed = 1;
+  double rangeYd = 100, speedFps = 2600, muzzleFps = 2800, tempC = 15;
+  double frameMm = 914.4;        // real mic spacing, width (Range Book sends whole mm: 914)
+  double frameHMm = 914.4;       // height
+  double jitterUs = 0.3;         // each mic's timing scatter (comparator, wind)
+  double leanDeg = 1.5;          // the frame leans back this much after it was zeroed
+  double benchMicM = 1.0;        // bench mic to the muzzle
+  double loss = 0;
+  int startSec = 86400 - 60;     // UTC second of day at the start (default: crosses midnight mid-run)
+  bool verbose = false;
+  bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
+} O;
+
+static void usage() {
+  printf("snapr_sim [options]\n"
+         "  --shots N      shots to fire (default 12)\n"
+         "  --seed N       random seed (default 1; same seed = same run)\n"
+         "  --range YD     target distance (default 100)\n"
+         "  --speed FPS    bullet speed at the target (default 2600)\n"
+         "  --jitter US    timing scatter on each mic, microseconds (default 0.3)\n"
+         "  --lean DEG     frame lean after zeroing (default 1.5)\n"
+         "  --frame W H    mic spacing, inches (default 36 36)\n"
+         "  --loss P       chance each radio packet is lost, 0-1 (default 0)\n"
+         "  --no-shared-pin  the S3 refuses a 2nd capture channel on mic 3's pin\n"
+         "  --no-tilt      no tilt sensor fitted\n"
+         "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
+         "  -v             print everything both boards print, every packet and every Bluetooth message\n");
+}
+
+// ---------------------------------------------------------------- truth for each shot
+struct Shot {
+  int n;                          // 1, 2, 3 ... (the bench numbers shots the same way)
+  double x, y;                    // where it crosses the frame plane, metres (frame coordinates)
+  int missing = -1;               // a mic that doesn't hear it (0-3), or -1
+  bool expectHit = true;          // false: beyond the 8 ft limit
+  const char *note = "";
+  int64_t fireNs;
+  double crossNs, benchNs;        // bullet crosses the frame; bench mic hears the shot
+  double crackFirstNs = 1e30, blastFirstNs = 1e30;
+};
+static std::vector<Shot> shots;
+
+static double soundSpeed(double tC) { return 331.3 * sqrt(1 + tC / 273.15); }
+
+// NMEA sentence with its checksum
+static std::string nmea(const std::string &body) {
+  uint8_t cs = 0;
+  for (char ch : body) cs ^= (uint8_t)ch;
+  char t[8];
+  snprintf(t, sizeof t, "*%02X\r\n", cs);
+  return "$" + body + t;
+}
+
+// the GPS: a pulse at the start of each UTC second (once it has a fix) and RMC + GGA text a bit later
+static void scheduleGps(sim::Board *b, int ppsPin, double fixAfterS, int64_t endNs) {
+  const double utcAtZero = O.startSec + 0.3;   // the sim clock's zero is 0.3 s into a UTC second
+  for (int k = 1; ; k++) {
+    double secNs = (k - 0.3) * 1e9;            // UTC second boundary
+    if (secNs > endNs) break;
+    if (secNs < b->bootNs) continue;
+    int sod = ((int)lround(utcAtZero - 0.3) + k) % 86400;
+    bool fix = secNs > b->bootNs + fixAfterS * 1e9;
+    char tm[16];
+    snprintf(tm, sizeof tm, "%02d%02d%02d.000", sod / 3600, sod / 60 % 60, sod % 60);
+    std::string text;
+    if (fix) {
+      double edge = secNs + sim::gauss(20);    // the L76K's pulse: ~20 ns scatter
+      sim::at((int64_t)edge, b, [b, ppsPin, edge] { sim::pinEdge(b, ppsPin, HIGH, edge); });
+      sim::at((int64_t)edge + 100 * MS, b, [b, ppsPin, edge] { sim::pinEdge(b, ppsPin, LOW, edge + 100e6); });
+      text = nmea(std::string("GNRMC,") + tm + ",A,4530.0000,N,12245.0000,W,0.00,0.00,091226,,,A") +
+             nmea(std::string("GNGGA,") + tm + ",4530.0000,N,12245.0000,W,1,09,0.9,60.0,M,-20.0,M,,");
+    } else {
+      text = nmea(std::string("GNRMC,") + tm + ",V,,,,,,,091226,,,N") +
+             nmea(std::string("GNGGA,") + tm + ",,,,,0,00,99.9,,,,,,");
+    }
+    int64_t at = (int64_t)(secNs + sim::uniform(250, 450) * MS);
+    sim::at(at, b, [b, text] { b->gps->simFeed(text); });
+  }
+}
+
+// a comparator pulse on a pin: LOW at t, back HIGH after widthUs
+static void pulse(sim::Board *b, int pin, double tNs, double widthUs) {
+  const int on = O.down ? HIGH : LOW, off = O.down ? LOW : HIGH;   // crack DOWN: the comparator rests LOW, pulses HIGH
+  sim::at((int64_t)tNs, b, [b, pin, tNs, on] { sim::pinEdge(b, pin, on, tNs); });
+  double up = tNs + widthUs * 1000;
+  sim::at((int64_t)up, b, [b, pin, up, off] { sim::pinEdge(b, pin, off, up); });
+}
+
+static void scheduleShot(Shot &s, sim::Board *T, sim::Board *B) {
+  const double c = soundSpeed(O.tempC), V = O.speedFps * FT, R = O.rangeYd * YD;
+  const double tof = R / ((O.muzzleFps + O.speedFps) / 2 * FT);
+  const double W = O.frameMm / 1000, H = O.frameHMm / 1000;
+  const double mic[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  s.crossNs = s.fireNs + tof * 1e9;
+  s.benchNs = s.fireNs + O.benchMicM / c * 1e9;
+  const double cmpNs = 3000;   // the LM339's delay, the same on both boxes (it cancels out of the time of flight)
+  // bench mic: the muzzle blast (a long pulse), then an echo off the range roof inside the lockout
+  pulse(B, bnch::PIN_MIC, s.benchNs + cmpNs, sim::uniform(1200, 2500));
+  pulse(B, bnch::PIN_MIC, s.benchNs + 45 * MS, 80);
+  // target: the crack. Frame coordinates (x right, y up, z toward the shooter). The frame leans back by
+  // `lean`, so in its own coordinates a level bullet climbs: d = (0, sin lean, -cos lean).
+  const double ln = sim::leanDeg * DEG;
+  const double d[3] = {0, sin(ln), -cos(ln)};
+  const double k = sqrt(1 / (c * c) - 1 / (V * V));
+  for (int i = 0; i < 4; i++) {
+    if (i == s.missing) continue;
+    double r[3] = {mic[i][0] - s.x, mic[i][1] - s.y, 0};
+    double along = r[0] * d[0] + r[1] * d[1] + r[2] * d[2];            // mic's distance downrange of the crossing
+    double px = r[0] - along * d[0], py = r[1] - along * d[1], pz = r[2] - along * d[2];
+    double rho = sqrt(px * px + py * py + pz * pz);                      // mic's distance from the path
+    double t = s.crossNs + (along / V + rho * k) * 1e9 + cmpNs + sim::gauss(O.jitterUs * 1000);   // +3 us comparator
+    s.crackFirstNs = fmin(s.crackFirstNs, t);
+    pulse(T, tgt::PIN_MIC[i], t, sim::uniform(80, 200));
+  }
+  // target: the muzzle blast, straight from the shooter (on the frame's axis, R away)
+  for (int i = 0; i < 4; i++) {
+    double dist = sqrt(mic[i][0] * mic[i][0] + mic[i][1] * mic[i][1] + R * R);
+    double t = s.fireNs + dist / c * 1e9 + sim::gauss(2000);
+    s.blastFirstNs = fmin(s.blastFirstNs, t);
+    pulse(T, tgt::PIN_MIC[i], t, sim::uniform(1200, 3000));
+  }
+}
+
+// ---------------------------------------------------------------- reading the phone's messages
+static bool num(const std::string &j, const char *key, double &out) {
+  std::string k = std::string("\"") + key + "\":";
+  size_t p = j.find(k);
+  if (p == std::string::npos) return false;
+  out = strtod(j.c_str() + p + k.size(), nullptr);
+  return true;
+}
+
+int main(int argc, char **argv) {
+  for (int i = 1; i < argc; i++) {
+    std::string a = argv[i];
+    auto next = [&] { return i + 1 < argc ? atof(argv[++i]) : 0.0; };
+    if (a == "--shots") O.shots = (int)next();
+    else if (a == "--seed") O.seed = (uint64_t)next();
+    else if (a == "--range") O.rangeYd = next();
+    else if (a == "--speed") O.speedFps = next();
+    else if (a == "--jitter") O.jitterUs = next();
+    else if (a == "--lean") O.leanDeg = next();
+    else if (a == "--loss") O.loss = next();
+    else if (a == "--frame") { O.frameMm = next() * 25.4; O.frameHMm = next() * 25.4; }
+    else if (a == "--no-shared-pin") sim::noSharedPin = true;
+    else if (a == "--no-tilt") sim::tiltFitted = false;
+    else if (a == "--down") O.down = true;
+    else if (a == "-v") O.verbose = true;
+    else { usage(); return a == "--help" || a == "-h" ? 0 : 2; }
+  }
+  sim::rng.seed(O.seed);
+  sim::verbose = O.verbose;
+  sim::radioLoss = O.loss;
+  setvbuf(stdout, nullptr, _IOLBF, 0);
+
+  static sim::Board T, B;
+  T.name = "target"; T.bootNs = 0; T.setup = tgt::setup; T.loop = tgt::loop; T.usb = &tgt::Serial; T.gps = &tgt::Serial1;
+  B.name = "bench"; B.bootNs = 1300 * MS; B.setup = bnch::setup; B.loop = bnch::loop; B.usb = &bnch::Serial; B.gps = &bnch::Serial1;
+  if (O.down) {                                                            // comparators rest LOW from power on
+    for (int i = 0; i < 4; i++) T.pinLevel[tgt::PIN_MIC[i]] = LOW;
+    B.pinLevel[bnch::PIN_MIC] = LOW;
+  }
+  sim::addBoard(&T);
+  sim::addBoard(&B);
+
+  // the shots: a group near the middle, plus some awkward ones
+  int64_t t = 20 * S;
+  for (int i = 0; i < O.shots; i++) {
+    Shot s;
+    s.n = i + 1;
+    s.x = (1 + sim::gauss(1.5)) * IN;
+    s.y = (-0.5 + sim::gauss(1.5)) * IN;
+    if (i == 3) { s.missing = 1; s.note = "mic 2 didn't hear it"; }
+    if (i == 6) { s.x = 30 * IN; s.y = -20 * IN; s.note = "wide miss"; }
+    if (i == 8) { s.x = 110 * IN; s.y = 5 * IN; s.expectHit = false; s.note = "beyond the 8 ft limit"; }
+    if (i == 10) { s.x = 16.5 * IN; s.y = 16.5 * IN; s.note = "right by mic 2"; }
+    s.fireNs = t;
+    shots.push_back(s);
+    t += (int64_t)(sim::uniform(4.5, 7) * S);
+  }
+  const int64_t endNs = t + 12 * S;
+
+  scheduleGps(&T, tgt::PIN_GPS_PPS, 6, endNs);
+  scheduleGps(&B, bnch::PIN_GPS_PPS, 9, endNs);
+
+  // the phone (Range Book)
+  sim::at(3 * S, &B, [] { sim::phoneConnect(true); });
+  sim::at(4 * S, &B, [] {
+    char c[120];
+    snprintf(c, sizeof c, "SET w=%.0f h=%.0f temp=%.0f speed=%.0f descent=0 limit=8", O.frameMm, O.frameHMm, O.tempC, O.speedFps);
+    sim::phoneWrite(CMD, c);
+  });
+  if (O.down) sim::at(9 * S, &B, [] { sim::phoneWrite(CMD, "CRACK DOWN"); });
+  sim::at(7 * S, &B, [] { sim::phoneWrite(CMD, "ZERO"); });                // frame is plumb now
+  sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
+  for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
+  const int64_t syncAt = t + 7 * S;
+  sim::at(t + 6 * S, &B, [] { sim::phoneWrite(CMD, "STATUS"); });
+  sim::at(syncAt, &B, [] { sim::phoneWrite(CMD, "SYNC 0"); });
+
+  printf("SNAPR shot simulator: %d shots at %.0f yd, %.0f fps at the target, mic scatter %.2f us, lean %.1f deg, "
+         "radio loss %.0f%%, seed %llu\n", O.shots, O.rangeYd, O.speedFps, O.jitterUs, O.leanDeg, O.loss * 100,
+         (unsigned long long)O.seed);
+  sim::run(endNs);
+
+  // ---------------------------------------------------------------- check what the phone got
+  int fails = 0;
+  auto fail = [&](const char *fmt, auto... a) { printf("FAIL: "); printf(fmt, a...); printf("\n"); fails++; };
+
+  struct Got { double n, x, y, tof = -1, s = -1, m; std::string json; };
+  std::vector<Got> hits;
+  int resent = 0;
+  std::map<int, int> seenN;
+  bool cfgOk = false;
+  std::string lastStatus;
+  int benchShots = 0;
+  for (auto &nt : sim::phoneNotes) {
+    if (nt.uuid == SHOT) benchShots++;
+    if (nt.uuid == STATUS) {
+      if (nt.value.find("\"cfg\":\"ok\"") != std::string::npos) cfgOk = true;
+      if (nt.value.find("\"t\":{") != std::string::npos) lastStatus = nt.value;
+    }
+    if (nt.uuid != HIT) continue;
+    if (nt.value.find("\"blast\"") != std::string::npos) { fail("the bench sent a blast message: %s", nt.value.c_str()); continue; }
+    Got g;
+    g.json = nt.value;
+    num(nt.value, "n", g.n);
+    if (nt.ns >= syncAt) { resent++; continue; }
+    if (seenN[(int)g.n]++) { fail("hit %d sent to the phone twice (resend not caught)", (int)g.n); continue; }
+    num(nt.value, "x", g.x); num(nt.value, "y", g.y); num(nt.value, "tof", g.tof); num(nt.value, "s", g.s);
+    num(nt.value, "m", g.m);
+    hits.push_back(g);
+  }
+
+  printf("\n shot | truth x, y (in)  | SNAPR x, y (in)   | error (in) | time of flight: truth / SNAPR (us) | note\n");
+  printf("------+-------------------+-------------------+------------+------------------------------------+------\n");
+  const double posTol = 0.05 + 0.6 * O.jitterUs, tofTol = 3 + 3 * O.jitterUs;
+  double worst = 0, worstTof = 0;
+  for (auto &s : shots) {
+    const Got *g = nullptr;
+    for (auto &h : hits) if ((int)h.s == s.n) g = &h;
+    double tofTrue = (s.crossNs - s.benchNs) / 1000;
+    if (!g) {
+      printf(" %4d | %+7.2f, %+7.2f  | %-17s |            |                                    | %s\n", s.n, s.x / IN,
+             s.y / IN, "none", s.note);
+      if (s.expectHit) fail("shot %d: no hit reached the phone", s.n);
+      continue;
+    }
+    double e = hypot(g->x / 1000 - s.x, g->y / 1000 - s.y) / IN;
+    printf(" %4d | %+7.2f, %+7.2f  | %+7.2f, %+7.2f  | %10.3f | %15.1f / %-16s | %s\n", s.n, s.x / IN, s.y / IN,
+           g->x / 25.4, g->y / 25.4, e, tofTrue, g->tof >= 0 ? std::to_string((long)g->tof).c_str() : "none", s.note);
+    if (!s.expectHit) { fail("shot %d: should have been ignored (%s)", s.n, s.note); continue; }
+    double tol = s.missing >= 0 ? 2 * posTol : posTol;
+    if (e > tol) fail("shot %d: %.3f in off (allowed %.3f)", s.n, e, tol);
+    worst = fmax(worst, e);
+    if (g->tof < 0) fail("shot %d: no time of flight", s.n);
+    else {
+      worstTof = fmax(worstTof, fabs(g->tof - tofTrue));
+      double tt = tofTol * (1 + hypot(s.x, s.y) / FT);   // a shot far from the centre times less well
+      if (fabs(g->tof - tofTrue) > tt) fail("shot %d: time of flight %.1f us off", s.n, g->tof - tofTrue);
+    }
+    if (s.missing >= 0 && (int)g->m == 15) fail("shot %d: says all 4 mics heard it", s.n);
+  }
+  int expected = 0;
+  for (auto &s : shots) expected += s.expectHit;
+  printf("\nhits on the phone: %zu of %d expected | worst error %.3f in | worst time-of-flight error %.1f us\n",
+         hits.size(), expected, worst, worstTof);
+  int blastsIgnored = 0;
+  for (auto &l : T.log) blastsIgnored += l.second.find("ignored: long pulses") != std::string::npos;
+  printf("bench heard %d shots | muzzle blasts the target ignored: %d\n", benchShots, blastsIgnored);
+  if ((int)hits.size() != expected) fail("%zu hits reached the phone, expected %d (a blast or echo taken for a hit?)", hits.size(), expected);
+  if (benchShots != (int)shots.size()) fail("bench heard %d shots, fired %zu", benchShots, shots.size());
+  if (!cfgOk) fail("the target never confirmed the settings from the phone");
+  if (lastStatus.empty()) fail("no target status reached the phone");
+  else {
+    double w = 0, h = 0, spd = 0, dead = -1;
+    std::string ts = lastStatus.substr(lastStatus.find("\"t\":{"));
+    num(ts, "w", w); num(ts, "h", h); num(ts, "spd", spd); num(ts, "dead", dead);
+    if (lround(w) != lround(O.frameMm) || lround(h) != lround(O.frameHMm) || lround(spd) != lround(O.speedFps))
+      fail("target settings not as sent: w %.0f h %.0f speed %.0f", w, h, spd);
+    printf("target status on the phone: %s\n", ts.c_str());
+  }
+  if (resent != (int)hits.size()) fail("SYNC 0 resent %d hits, expected %zu", resent, hits.size());
+  if (!tgt::settings.tiltZeroed && sim::tiltFitted) fail("ZERO didn't reach the target");
+
+  // anything either board printed that looks like trouble
+  for (sim::Board *b : {&T, &B})
+    for (auto &l : b->log)
+      if (l.second.find("FAILED") != std::string::npos || l.second.find("failed") != std::string::npos ||
+          l.second.find("no ack") != std::string::npos || l.second.find("didn't answer") != std::string::npos)
+        printf("note: %s at %.1f s printed: %s\n", b->name.c_str(), l.first / 1e9, l.second.c_str());
+
+  printf("\n%s (%d problem%s)\n", fails ? "FAILED" : "ALL GOOD", fails, fails == 1 ? "" : "s");
+  fflush(stdout);
+  _Exit(fails ? 1 : 0);   // the boards' threads never end; leave without waiting for them
+}

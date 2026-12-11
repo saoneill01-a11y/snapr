@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNAPR bench wiring</title>
+<meta name="claude:search" content="Wiring plan for the SNAPR acoustic target's first bench test: one MAX4466 microphone, an LM339 comparator with two trim pots, a lit on/off button, an 18650 battery and a Heltec LoRa ESP32-S3 board. Shows the LM339 pin-by-pin hookup, the power path, a numbered wire list and the steps to set the trigger levels. Reads like an engineering datasheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, exact build sheet for a hobbyist who solders carefully
+   IDEA: an engineering datasheet page: title strip, pinout figure, wire list
+   PICTURE: the LM339 chip drawn large with every pin's wire tagged in wire colours
+   COLOUR and TYPE: cobalt strip, white, black, net colours red/orange/purple/blue; Space Grotesk + Inter
+   LAYOUT: strip, pinout figure, power figure, numbered wire list, set-up steps, checks */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8ebf4);--mute:light-dark(#5b6270,#9aa3b5);
+--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5dbea,#28304a);--cobalt:#1240e0;
+--bat:light-dark(#c62828,#ff6b6b);--v33:light-dark(#c45a00,#ffa24d);--mic:light-dark(#7b2fd0,#c28bff);
+--out:light-dark(#1240e0,#7d9bff);--pot:light-dark(#00796b,#4fd1bf);--gnd:light-dark(#111318,#e8ebf4);--nc:light-dark(#9aa3b5,#5b6270)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.5vw,46px)}h2{font-size:24px;margin-bottom:12px}
+.strip{background:var(--cobalt);color:#fff;padding:22px max(5vw,16px) 26px}
+.strip p{margin:8px 0 0;max-width:68ch;opacity:.92}
+.band{padding:clamp(24px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+figure{margin:0}figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:75ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;margin:0 0 14px;padding:0;list-style:none}
+.key li{display:flex;align-items:center;gap:6px}.key i{width:22px;height:4px;border-radius:2px;display:inline-block}
+.why p{margin:0 0 10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+td:first-child{font-family:"Space Grotesk",sans-serif;font-weight:600;color:var(--cobalt);white-space:nowrap}
+tr.grp td{background:var(--zone);font-weight:600;color:var(--ink);font-family:Inter,sans-serif;padding-top:12px}
+.n{display:inline-block;padding:0 7px;border-radius:5px;font-size:13px;font-weight:600;color:#fff;white-space:nowrap}
+.bat{background:var(--bat)}.v33{background:var(--v33)}.mic{background:var(--mic)}.gnd{background:#111318;outline:1px solid #888}.out{background:var(--out)}.pot{background:var(--pot)}
+ol.steps{padding-left:22px;margin:0}ol.steps li{margin-bottom:8px}
+.warn{border-left:4px solid var(--bat);padding:10px 14px;background:var(--zone);margin:0 0 10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.small{font-size:13px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{content:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="strip">
+<h1>SNAPR bench test: wiring</h1>
+<p>One mic, one LM339, two trim pots, the lit button, an 18650 and a Heltec V4. Laid out on perfboard on the bench, no case. Step-by-step pictures: SNAPR Bench Build Guide.docx.</p>
+</header>
+
+<section class="band">
+<div class="grid">
+<figure>
+<ul class="key">
+<li><i style="background:var(--bat)"></i>BAT+ (battery, after the button)</li>
+<li><i style="background:var(--v33)"></i>3V3 (from the Heltec)</li>
+<li><i style="background:var(--gnd)"></i>GND</li>
+<li><i style="background:var(--mic)"></i>MIC (mic output)</li>
+<li><i style="background:var(--pot)"></i>Pot middle legs</li>
+<li><i style="background:var(--out)"></i>To the Heltec</li>
+</ul>
+<svg viewBox="0 0 760 360" role="img" aria-label="LM339 pinout: pin 1 and 2 outputs to Heltec GPIO6 and GPIO4, pin 3 to BAT+, pins 4 and 7 to the mic, pins 5 and 6 to the pot middles, pin 12 and pins 8 to 11 to ground, pins 13 and 14 unused." font-family="Inter,sans-serif" font-size="13">
+<g id="chip">
+<rect x="300" y="28" width="160" height="310" rx="6" fill="#1b1d22" stroke="currentColor" stroke-width="1.5"/>
+<path d="M366 28a14 14 0 0 0 28 0" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="318" cy="48" r="5" fill="#9aa3b5"/>
+<text x="380" y="190" fill="#e8ebf4" font-family="Space Grotesk,sans-serif" font-size="22" font-weight="600" text-anchor="middle">LM339</text>
+<text x="380" y="212" fill="#9aa3b5" font-size="12" text-anchor="middle">notch + dot = pin 1 end</text>
+</g>
+<g font-size="12" fill="#e8ebf4">
+<text x="312" y="74">OUT2</text><text x="312" y="116">OUT1</text><text x="312" y="158">VCC</text><text x="312" y="200">IN1−</text><text x="312" y="242">IN1+</text><text x="312" y="284">IN2−</text><text x="312" y="326">IN2+</text>
+<g text-anchor="end"><text x="448" y="74">OUT3</text><text x="448" y="116">OUT4</text><text x="448" y="158">GND</text><text x="448" y="200">IN4+</text><text x="448" y="242">IN4−</text><text x="448" y="284">IN3+</text><text x="448" y="326">IN3−</text></g>
+</g>
+<g stroke-width="4" stroke-linecap="round">
+<line x1="300" y1="70" x2="262" y2="70" stroke="var(--out)"/><line x1="300" y1="112" x2="262" y2="112" stroke="var(--out)"/>
+<line x1="300" y1="154" x2="262" y2="154" stroke="var(--bat)"/><line x1="300" y1="196" x2="262" y2="196" stroke="var(--mic)"/>
+<line x1="300" y1="238" x2="262" y2="238" stroke="var(--pot)"/><line x1="300" y1="280" x2="262" y2="280" stroke="var(--pot)"/>
+<line x1="300" y1="322" x2="262" y2="322" stroke="var(--mic)"/>
+<line x1="460" y1="70" x2="498" y2="70" stroke="var(--nc)"/><line x1="460" y1="112" x2="498" y2="112" stroke="var(--nc)"/>
+<line x1="460" y1="154" x2="498" y2="154" stroke="var(--gnd)"/><line x1="460" y1="196" x2="498" y2="196" stroke="var(--gnd)"/>
+<line x1="460" y1="238" x2="498" y2="238" stroke="var(--gnd)"/><line x1="460" y1="280" x2="498" y2="280" stroke="var(--gnd)"/>
+<line x1="460" y1="322" x2="498" y2="322" stroke="var(--gnd)"/>
+</g>
+<g font-family="Space Grotesk,sans-serif" font-weight="600" font-size="14" fill="currentColor">
+<text x="282" y="62" text-anchor="middle" font-size="11">1</text><text x="282" y="104" text-anchor="middle" font-size="11">2</text><text x="282" y="146" text-anchor="middle" font-size="11">3</text><text x="282" y="188" text-anchor="middle" font-size="11">4</text><text x="282" y="230" text-anchor="middle" font-size="11">5</text><text x="282" y="272" text-anchor="middle" font-size="11">6</text><text x="282" y="314" text-anchor="middle" font-size="11">7</text>
+<text x="478" y="62" text-anchor="middle" font-size="11">14</text><text x="478" y="104" text-anchor="middle" font-size="11">13</text><text x="478" y="146" text-anchor="middle" font-size="11">12</text><text x="478" y="188" text-anchor="middle" font-size="11">11</text><text x="478" y="230" text-anchor="middle" font-size="11">10</text><text x="478" y="272" text-anchor="middle" font-size="11">9</text><text x="478" y="314" text-anchor="middle" font-size="11">8</text>
+</g>
+<g text-anchor="end" fill="currentColor">
+<text x="254" y="66">Heltec pin <tspan font-weight="600">6</tspan></text>
+<text x="254" y="80" font-size="11" fill="var(--mute)">fires when the crack goes down</text>
+<text x="254" y="108">Heltec pin <tspan font-weight="600">4</tspan></text>
+<text x="254" y="122" font-size="11" fill="var(--mute)">fires when the crack goes up</text>
+<text x="254" y="158">BAT+ (and 100 nF to pin 12)</text>
+<text x="254" y="200">MIC</text>
+<text x="254" y="242">Pot A middle leg (upper level)</text>
+<text x="254" y="284">Pot B middle leg (lower level)</text>
+<text x="254" y="326">MIC</text>
+</g>
+<g fill="currentColor">
+<text x="506" y="74" fill="var(--nc)">not connected</text><text x="506" y="116" fill="var(--nc)">not connected</text>
+<text x="506" y="158" font-weight="600">GND</text>
+<text x="506" y="200">GND</text><text x="506" y="242">GND</text><text x="506" y="284">GND</text><text x="506" y="326">GND</text>
+<text x="506" y="350" font-size="11" fill="var(--mute)">8 to 11: spare halves, tied off</text>
+</g>
+</svg>
+<figcaption>The chip from above, notch at the top. Pin numbers run down the left (1 to 7) and back up the right (8 to 14). Every pin's wire is named beside it.</figcaption>
+</figure>
+
+<div class="why">
+<h2>How it works</h2>
+<p>The mic board's output sits at about 1.65 V in a quiet room. A crack makes it jump up or down. Each trim pot sets a trigger level just above or just below that resting point.</p>
+<p>When the signal crosses a level, that half of the LM339 pulls its wire to the Heltec low. The Heltec stamps the moment to about 1/80 of a microsecond.</p>
+<p><b>Why two halves for one mic:</b> we don't know yet whether a crack makes this mic's signal go up or down first. The bench test tells us. After that, the target unit needs only one half per mic, so one chip still covers four mics.</p>
+<p>The chip runs from the battery, not 3V3: at 3.3 V it can't see signals above about 1.8 V. Its outputs only ever pull down; the Heltec's own built-in pull-ups hold its pins at 3.3 V the rest of the time, so no resistors are needed and the Heltec never sees more than 3.3 V.</p>
+<p class="small">Heltec pins from Heltec's WiFi LoRa 32 V4 datasheet (header J3). Pins 4 and 6 are free on the board.</p>
+</div>
+</div>
+</section>
+
+<section class="band zone">
+<h2>Power: one button for everything</h2>
+<figure>
+<svg viewBox="0 0 780 232" role="img" aria-label="Battery plus goes through the button to a BAT+ point that feeds the Heltec battery plug, LM339 pin 3 and the button's light. All grounds join." font-family="Inter,sans-serif" font-size="13" fill="currentColor">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="24" y="44" width="120" height="70" rx="10" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="76" text-anchor="middle" font-family="Space Grotesk,sans-serif" font-weight="600" font-size="16">18650</text>
+<text x="84" y="96" text-anchor="middle" font-size="12" fill="var(--mute)">in its holder</text>
+<text x="154" y="48" font-weight="600" fill="var(--bat)">+</text>
+<circle cx="270" cy="58" r="24" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="270" cy="58" r="15" fill="none" stroke="var(--out)" stroke-width="3"/>
+<text x="270" y="106" text-anchor="middle" font-size="12">lit button</text>
+<text x="226" y="48" text-anchor="end" font-size="11" fill="var(--mute)">C</text><text x="314" y="48" font-size="11" fill="var(--mute)">NO</text>
+<line x1="144" y1="58" x2="244" y2="58" stroke="var(--bat)" stroke-width="4"/>
+<line x1="296" y1="58" x2="420" y2="58" stroke="var(--bat)" stroke-width="4"/>
+<circle cx="420" cy="58" r="7" fill="var(--bat)"/><text x="420" y="36" text-anchor="middle" font-weight="600" fill="var(--bat)">BAT+</text>
+<g stroke="var(--bat)" stroke-width="4" fill="none"><path d="M420 58H560"/><path d="M420 58V104H560"/><path d="M420 58V150H560"/></g>
+<text x="568" y="62">Heltec battery plug, <tspan font-weight="600">red</tspan></text>
+<text x="568" y="108">LM339 pin 3</text>
+<text x="568" y="154">Button light <tspan font-weight="600">+</tspan> tab</text>
+<line x1="84" y1="114" x2="84" y2="196" stroke="currentColor" stroke-width="4"/>
+<text x="92" y="140" font-weight="600">−</text>
+<line x1="84" y1="196" x2="560" y2="196" stroke="currentColor" stroke-width="4"/>
+<text x="568" y="192" font-weight="600">GND</text>
+<text x="568" y="208" font-size="12" fill="var(--mute)">Heltec plug black, LM339 pin 12,</text>
+<text x="568" y="222" font-size="12" fill="var(--mute)">light − tab, Heltec GND pin</text>
+</svg>
+<figcaption>Battery + goes through the button before it reaches anything, so off really is off. The light hangs on the switched side, so it glows only when SNAPR is on. Charge over USB-C with the button on.</figcaption>
+</figure>
+</section>
+
+<section class="band">
+<h2>Wire list</h2>
+<table class="stack">
+<thead><tr><th>#</th><th>From</th><th>To</th><th>Notes</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="4">Power</td></tr>
+<tr><td>1</td><td>18650 holder red (+)</td><td>Button <b>C</b> tab</td><td>Check the tab letters on the button's back</td></tr>
+<tr><td>2</td><td>Button <b>NO</b> tab</td><td><span class="n bat">BAT+</span> point on the board</td><td></td></tr>
+<tr><td>3</td><td>Button light <b>+</b> tab</td><td><span class="n bat">BAT+</span></td><td>Light − tab to <span class="n gnd">GND</span></td></tr>
+<tr><td>4</td><td>Heltec battery lead (came with the board)</td><td>Red to <span class="n bat">BAT+</span>, black to <span class="n gnd">GND</span></td><td>Plugs into the board's 1.25 mm battery socket</td></tr>
+<tr><td>5</td><td>18650 holder black (−)</td><td><span class="n gnd">GND</span></td><td></td></tr>
+<tr><td>6</td><td>Heltec <b>GND</b> and <b>3V3</b> (header J3, first two pins)</td><td><span class="n gnd">GND</span> and <span class="n v33">3V3</span> rails</td><td>Don't use the 5V or Ve pins</td></tr>
+<tr class="grp"><td colspan="4">Mic</td></tr>
+<tr><td>7</td><td>Mic <b>VCC</b>, <b>GND</b>, <b>OUT</b></td><td><span class="n v33">3V3</span>, <span class="n gnd">GND</span>, <span class="n mic">MIC</span> point</td><td>Short wires for now. Gain screw turned fully to minimum</td></tr>
+<tr class="grp"><td colspan="4">LM339 (in its socket, notch toward the top)</td></tr>
+<tr><td>8</td><td>Pin 3 / pin 12</td><td><span class="n bat">BAT+</span> / <span class="n gnd">GND</span></td><td>100 nF capacitor from pin 3 to pin 12, close to the chip (BLIPR leftovers)</td></tr>
+<tr><td>9</td><td>Pin 4 and pin 7</td><td><span class="n mic">MIC</span></td><td>Both halves listen to the same mic</td></tr>
+<tr><td>10</td><td>Pot A: outer legs / middle leg</td><td><span class="n v33">3V3</span> and <span class="n gnd">GND</span> / pin 5</td><td>Upper trigger level</td></tr>
+<tr><td>11</td><td>Pot B: outer legs / middle leg</td><td><span class="n v33">3V3</span> and <span class="n gnd">GND</span> / pin 6</td><td>Lower trigger level</td></tr>
+<tr><td>12</td><td>Pin 2 / pin 1</td><td>Heltec <span class="n out">4</span> / Heltec <span class="n out">6</span></td><td>Header J3, pins printed "4" and "6"</td></tr>
+<tr><td>13</td><td>Pins 8, 9, 10, 11</td><td><span class="n gnd">GND</span></td><td>Pins 13 and 14 stay empty</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="band zone">
+<div class="two">
+<div>
+<h2>Before switching on</h2>
+<div class="warn">Screw the LoRa antenna on first. A LoRa board can damage itself sending without one.</div>
+<ol class="steps">
+<li>Chip <b>out</b> of its socket, battery out. Meter on beep: <span class="n bat">BAT+</span> to <span class="n gnd">GND</span> and <span class="n v33">3V3</span> to <span class="n gnd">GND</span> must <b>not</b> beep.</li>
+<li>Battery in, button on: the ring lights, the Heltec starts, and socket pin 3 reads the battery (3.7 to 4.2 V). Socket pin 12 to GND beeps.</li>
+<li>Button off, then push the LM339 in, notch toward the top, and switch on again.</li>
+</ol>
+</div>
+<div>
+<h2>Setting the two trigger levels</h2>
+<ol class="steps">
+<li>Quiet room, button on. Meter (black on GND) on the <span class="n mic">MIC</span> point: about <b>1.65 V</b>. Write it down.</li>
+<li>Meter on pin 5. Turn pot A until it reads <b>0.10 V above</b> the MIC reading (about 1.75 V).</li>
+<li>Meter on pin 6. Turn pot B until it reads <b>0.10 V below</b> (about 1.55 V).</li>
+<li>Clap near the mic: the test program will show which line fired first. We'll move the levels closer or wider from there.</li>
+</ol>
+<p class="small">The GPS module plugs into its own socket and isn't needed for this test.</p>
+</div>
+</div>
+</section>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# SNAPR shot simulator
+
+Runs the real target and bench programs (`../SnaprTarget`, `../SnaprBench`, unchanged) side by side on the Mac and
+shoots made-up shots at them, then checks every hit the phone gets against the truth.
+
+```
+make            # in firmware/sim
+./snapr_sim     # 12 shots at 100 yd; prints a table and ALL GOOD or FAILED
+./snapr_sim --help
+./snapr_sim -v  # everything both boards print, every radio packet, every Bluetooth message
+```
+
+Useful runs: `--range 50`, `--range 1000 --speed 1500`, `--loss 0.3` (radio drops 30 % of packets),
+`--jitter 1` (more timing scatter on the mics), `--shots 40`, `--no-tilt --lean 0`, `--no-shared-pin`
+(the S3 refuses a second capture channel on mic 3's pin: shows the open problem), `--seed N` (same seed, same run).
+
+## How it works
+- Each program is built inside its own C++ namespace (`target_*.cpp`, `bench_*.cpp` just `#include` the real files),
+  over stand-ins for the Arduino, ESP-IDF, RadioLib and Bluetooth calls (`fake/`).
+- `sim.cpp`: one clock for both boards. A board's code runs until it calls `delay()` (or sends by radio, which takes
+  the packet's air time), then the clock moves to the next thing due: a mic or GPS edge, a radio packet landing, the
+  phone writing, or the other board waking. The capture timers count at 80 MHz from a random start (so they wrap
+  mid-run) and call the real capture code's interrupt handler with the count at each edge. The radio is half duplex:
+  a packet that lands while the receiver is sending is lost.
+- `main.cpp`: the world and the checks. Its own physics (not the firmware's) gives each mic's crack time, the muzzle
+  blast at the target, the bench mic's bang and an echo. GPS: a pulse each UTC second after a fix, RMC/GGA text
+  ~0.3 s later; the run crosses UTC midnight. The phone connects, sends `SET`, `ZERO`, later `STATUS` and `SYNC 0`.
+  Each muzzle blast also reaches the target, which must ignore it. Shot 4 misses mic 2, shot 7 is a wide miss, shot 9 is beyond the 8 ft limit, shot 11 is next to mic 2.
+- The tilt sensor is a fake (`target_tilt.cpp`): the real `tilt.cpp` needs I2C and a FreeRTOS task.
+
+Not tested here: radio range, real comparator pulses, the MPU-6050 code, how long code takes on the real chip.

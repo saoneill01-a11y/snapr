@@ -1,0 +1,354 @@
+// SNAPR target unit (drafted Dec 8, 2026; NOT yet run on hardware)
+//
+// Heltec WiFi LoRa 32 V4 (ESP32-S3) with GPS, in the target box. Four mic pods on the frame's corners feed an
+// LM339; its four outputs are timed by the S3's capture hardware. Each supersonic crack:
+//   1. the four arrival times (12.5 ns ticks)            capture.cpp
+//   2. the frame's tilt at that instant                  tilt.cpp (GY-521)
+//   3. where the bullet crossed the frame                solver.cpp (docs/hit_math.md)
+//   4. sent to the bench box by LoRa, with GPS time      radio.cpp, gps.cpp, PROTOCOL.md
+// A crack is told from a muzzle blast by how long the comparator stays LOW (a crack is short); blasts are ignored.
+//
+// USB serial (115200) prints every event and takes commands; type "help".
+//
+// Build:  arduino-cli compile --fqbn esp32:esp32:heltec_wifi_lora_32_V4:CDCOnBoot=cdc firmware/SnaprTarget
+// Needs the RadioLib library (arduino-cli lib install RadioLib).
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include "config.h"
+#include "capture.h"
+#include "solver.h"
+#include "tilt.h"
+#include "gps.h"
+#include "radio.h"
+
+Settings settings;
+static Preferences prefs;
+
+void loadSettings() {
+  prefs.begin("snapr", true);
+  if (prefs.getBytesLength("s") == sizeof(Settings)) prefs.getBytes("s", &settings, sizeof(Settings));
+  prefs.end();
+}
+
+// crack UP/DOWN is kept under its own key, so the Settings layout (and the frame size already saved) stays as it is
+static void setCrackDown(bool down, bool save) {
+  captureSetDown(down);
+  if (save) { prefs.begin("snapr", false); prefs.putBool("down", down); prefs.end(); }
+}
+
+void saveSettings() {
+  prefs.begin("snapr", false);
+  prefs.putBytes("s", &settings, sizeof(Settings));
+  prefs.end();
+}
+
+// ---------------------------------------------------------------- state
+static uint16_t seq = 0;
+static uint16_t shots = 0;
+static uint8_t micMissRun[4] = {0, 0, 0, 0};
+static uint8_t micDead = 0;
+static uint32_t lastStatusMs = 0;
+
+// send queue: hits go one at a time and each goes again until the bench says it got it (3 tries).
+// One at a time because the radio can't listen while it sends: a packet sent while the bench is acking the last
+// one would drown the ack (found by the shot simulator, firmware/sim).
+struct Pending { uint8_t buf[64]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; };
+static Pending pending[4];
+
+static void pumpSend() {
+  Pending *oldest = nullptr;
+  for (auto &p : pending) {
+    if (!p.used) continue;
+    if (p.tries > 0) {                                   // this one is out there, waiting for its ack
+      if ((int32_t)(millis() - p.dueMs) < 0) return;
+      if (p.tries >= 3) { p.used = false; Serial.printf("radio: no ack for packet %u\n", p.seq); continue; }
+      radioSend(p.buf, p.len);
+      p.tries++;
+      p.dueMs = millis() + 300 + random(300);
+      return;
+    }
+    if (!oldest || (int16_t)(p.seq - oldest->seq) < 0) oldest = &p;
+  }
+  if (!oldest) return;
+  radioSend(oldest->buf, oldest->len);
+  oldest->tries = 1;
+  oldest->dueMs = millis() + 300 + random(200);
+}
+
+static void queueSend(const void *pkt, uint8_t len, uint16_t s) {
+  for (auto &p : pending) {
+    if (!p.used) {
+      memcpy(p.buf, pkt, len);
+      p.len = len; p.seq = s; p.tries = 0; p.used = true;
+      pumpSend();
+      return;
+    }
+  }
+  Serial.printf("radio: queue full, packet %u not sent\n", s);
+}
+
+static void header(PktHeader &h, char type, uint16_t s) {
+  h.magic = PKT_MAGIC; h.version = PKT_VERSION; h.type = type; h.pairId = settings.pairId; h.seq = s;
+}
+
+static uint16_t batteryMv() {
+  pinMode(PIN_ADC_CTRL, OUTPUT);
+  digitalWrite(PIN_ADC_CTRL, HIGH);
+  delayMicroseconds(200);
+  uint32_t mv = analogReadMilliVolts(PIN_BATT);
+  digitalWrite(PIN_ADC_CTRL, LOW);
+  return (uint16_t)(mv * 4.9f * 1.045f);   // the V4's divider (Meshtastic's figure; check with a meter)
+}
+
+// GPS time of a moment given in capture ticks
+static void gpsStamp(const ShotTimes &st, uint32_t ticks, uint32_t &sec, uint32_t &us, bool &valid) {
+  GpsTime g = gpsTime();
+  valid = g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 1;
+  sec = 0xFFFFFFFF; us = 0;
+  if (!valid) return;
+  int64_t since = (int64_t)(int32_t)(ticks - st.ppsTicks) / (int64_t)captureTicksPerUs();
+  int64_t s = (int64_t)g.utcSecOfDay + (int64_t)(st.ppsCount - g.ppsCount);
+  if (since < 0) { since += 1000000; s -= 1; }          // crossed just before the latest PPS edge
+  if (since >= 1000000) { valid = false; return; }     // missed a PPS: don't guess
+  sec = (uint32_t)((s % 86400 + 86400) % 86400);
+  us = (uint32_t)since;
+}
+
+static float median(float *v, int n) {
+  for (int i = 1; i < n; i++) for (int j = i; j > 0 && v[j] < v[j - 1]; j--) { float t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
+  return n == 0 ? 0 : (n % 2 ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]));
+}
+
+// ---------------------------------------------------------------- one event (crack, or a blast / noise to ignore)
+static void handleEvent(const ShotTimes &st) {
+  const double tpu = captureTicksPerUs();
+  int n = 0;
+  uint32_t first = 0, last = 0;
+  float pulses[4];
+  int np = 0;
+  for (int i = 0; i < 4; i++) {
+    if (!(st.mask & (1 << i))) continue;
+    if (n == 0 || (int32_t)(st.ticks[i] - first) < 0) first = st.ticks[i];
+    if (n == 0 || (int32_t)(st.ticks[i] - last) > 0) last = st.ticks[i];
+    if (st.pulseUs[i] > 0) pulses[np++] = st.pulseUs[i];
+    n++;
+  }
+  float spreadUs = (uint32_t)(last - first) / tpu;
+  float pulse = median(pulses, np);
+  Serial.printf("event: mics %c%c%c%c, spread %.1f us, pulse %.0f us\n", st.mask & 1 ? '1' : '-',
+                st.mask & 2 ? '2' : '-', st.mask & 4 ? '3' : '-', st.mask & 8 ? '4' : '-', spreadUs, pulse);
+  if (n < 3) { Serial.println("  ignored: fewer than 3 mics"); return; }
+
+  // long pulses: a muzzle blast or other loud noise, not a bullet passing. Ignored (the blast isn't used: GPS gives
+  // the time of flight, and at long range, suppressed or beside other shooters it isn't reliable; Sean, Dec 9)
+  if (np > 0 && pulse > CRACK_MAX_PULSE_US) { Serial.println("  ignored: long pulses (muzzle blast or noise)"); return; }
+
+  // a crack: solve where it passed
+  Tilt tl = tiltAt(st.firstUs64);
+  snapr::SolveInput in = {};
+  double W = settings.frameW_mm / 1000.0, H = settings.frameH_mm / 1000.0;
+  const double micXY[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  for (int i = 0; i < 4; i++) {
+    if (!(st.mask & (1 << i))) continue;
+    in.mic[in.n][0] = micXY[i][0];
+    in.mic[in.n][1] = micXY[i][1];
+    in.t[in.n] = (int32_t)(st.ticks[i] - first) / tpu * 1e-6;
+    in.n++;
+  }
+  in.c = snapr::speedOfSound(settings.tempC);
+  in.v = settings.speedFps * 0.3048;
+  in.d = snapr::bulletDirection(tl.ok ? tl.leanDeg : 0, settings.descentDeg, 0);
+  uint32_t t0us = micros();
+  snapr::SolveResult r = snapr::solve(in);
+  uint32_t took = micros() - t0us;
+
+  double distFt = hypot(r.x, r.y) / 0.3048;
+  Serial.printf("  hit: x %+.2f in, y %+.2f in (%.1f ft from centre), fit %.1f us, lean %.1f deg, %lu us to solve\n",
+                r.x / 0.0254, r.y / 0.0254, distFt, r.rmsUs, tl.leanDeg, (unsigned long)took);
+  if (!r.ok) { Serial.println("  ignored: solver did not settle"); return; }
+  if (settings.limitFt > 0 && distFt > settings.limitFt) { Serial.println("  ignored: beyond the distance limit"); return; }
+
+  // mic health: a mic that keeps missing while the others hear the crack is probably shot or unplugged
+  for (int i = 0; i < 4; i++) {
+    if (st.mask & (1 << i)) { micMissRun[i] = 0; micDead &= ~(1 << i); }
+    else if (++micMissRun[i] >= 3) micDead |= 1 << i;
+  }
+
+  PktHit h = {};
+  header(h.h, 'H', ++seq);
+  h.xMm = (int16_t)constrain(lround(r.x * 1000), -32767, 32767);
+  h.yMm = (int16_t)constrain(lround(r.y * 1000), -32767, 32767);
+  h.flags = st.mask & 0x0F;
+  if (in.n == 4 && r.rmsUs > RMS_MAX_US) h.flags |= 0x10;
+  if (in.n == 3) h.flags |= 0x20;
+  if (tl.ok) h.flags |= 0x40;
+  h.rmsTenthUs = (uint16_t)fminf(r.rmsUs * 10, 65535);
+  h.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
+  h.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
+  h.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
+  for (int i = 0; i < 4; i++)
+    h.dtQuarterUs[i] = (st.mask & (1 << i)) ? (uint16_t)fminf((uint32_t)(st.ticks[i] - first) / tpu * 4, 65534) : 0xFFFF;
+  h.pulseUs = (uint16_t)pulse;
+  // GPS time of the crossing: first arrival minus how long the shock took to reach that mic
+  double lagUs = r.t0 * 1e6;   // times were relative to `first`, so this is negative: crossed before it was heard
+  uint32_t crossTicks = first + (uint32_t)(int32_t)lround(lagUs * tpu);
+  bool gv;
+  gpsStamp(st, crossTicks, h.utcSecOfDay, h.usIntoSec, gv);
+  if (gv) h.flags |= 0x80;
+  h.batteryMv = batteryMv();
+  queueSend(&h, sizeof h, h.h.seq);
+
+  shots++;
+  digitalWrite(PIN_LED, HIGH);
+  delay(30);
+  digitalWrite(PIN_LED, LOW);
+}
+
+// ---------------------------------------------------------------- status and incoming packets
+static void sendStatus() {
+  PktStatus s = {};
+  header(s.h, 'S', ++seq);
+  Tilt tl = tiltNow();
+  GpsTime g = gpsTime();
+  s.batteryMv = batteryMv();
+  s.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
+  s.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
+  s.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
+  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0);
+  s.sats = g.sats;
+  s.micDead = micDead;
+  s.micRestLow = captureRestBad();
+  s.frameWMm = (uint16_t)settings.frameW_mm;
+  s.frameHMm = (uint16_t)settings.frameH_mm;
+  s.tempTenthC = (int16_t)lroundf(settings.tempC * 10);
+  s.speedFps = (uint16_t)settings.speedFps;
+  s.shots = shots;
+  s.uptimeS = millis() / 1000;
+  s.chipTempC = (int8_t)tl.tempC;
+  radioSend(&s, sizeof s);   // no resend: another comes in 30 s
+}
+
+static void handlePacket(const uint8_t *buf, int len) {
+  if (len < (int)sizeof(PktHeader)) return;
+  const PktHeader *h = (const PktHeader *)buf;
+  if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != settings.pairId) return;
+  if (h->type == 'A') {
+    for (auto &p : pending) if (p.used && p.seq == h->seq) p.used = false;
+  } else if (h->type == 'C' && len >= (int)sizeof(PktConfig)) {
+    const PktConfig *c = (const PktConfig *)buf;
+    if (c->frameWMm) settings.frameW_mm = c->frameWMm;
+    if (c->frameHMm) settings.frameH_mm = c->frameHMm;
+    if (c->tempTenthC != -32768) settings.tempC = c->tempTenthC / 10.0f;
+    if (c->speedFps) settings.speedFps = c->speedFps;
+    if (c->descentCdeg != -32768) settings.descentDeg = c->descentCdeg / 100.0f;
+    if (c->limitFt != 255) settings.limitFt = c->limitFt;
+    if (c->command == 1) tiltZero();
+    if (c->command == 2 || c->command == 3) setCrackDown(c->command == 3, true);
+    saveSettings();
+    PktAck a;
+    header(a.h, 'A', h->seq);
+    radioSend(&a, sizeof a);
+    Serial.println("config received from the bench");
+    sendStatus();
+  }
+}
+
+// ---------------------------------------------------------------- USB serial commands
+static void showSettings() {
+  Tilt tl = tiltNow();
+  GpsTime g = gpsTime();
+  Serial.printf("pair %u | crack %s | frame %.1f x %.1f mm | temp %.1f C | speed %.0f fps | descent %.2f deg | limit %.0f ft\n",
+                settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
+                settings.descentDeg, settings.limitFt);
+  Serial.printf("tilt: %s%s, lean %.2f deg, roll %.2f deg, sway %.1f deg | GPS %s, %u sats | battery %u mV\n",
+                tiltPresent() ? "found" : "NOT FOUND", settings.tiltZeroed ? "" : " (not zeroed)", tl.leanDeg,
+                tl.rollDeg, tl.swayDeg, g.fix ? "fix" : "no fix", g.sats, batteryMv());
+  uint8_t bad = captureRestBad();
+  for (int i = 0; i < 4; i++)
+    if (bad & (1 << i))
+      Serial.printf("warning: mic %d's level is too close to rest: turn pot %d %s a little\n", i + 1, i + 1,
+                    captureDown() ? "down" : "up");
+}
+
+static void selfTest(float xIn, float yIn) {
+  // made-up crack through (x, y): exact times, solved the same way as a real one
+  double W = settings.frameW_mm / 1000.0, H = settings.frameH_mm / 1000.0;
+  double mic[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  double c = snapr::speedOfSound(settings.tempC), v = settings.speedFps * 0.3048, t[4];
+  snapr::Vec3 d = snapr::bulletDirection(0, 0, 0);
+  snapr::arrivalTimes(mic, 4, xIn * 0.0254, yIn * 0.0254, 0, c, v, d, t);
+  snapr::SolveInput in = {};
+  in.n = 4; in.c = c; in.v = v; in.d = d;
+  for (int i = 0; i < 4; i++) { in.mic[i][0] = mic[i][0]; in.mic[i][1] = mic[i][1]; in.t[i] = t[i]; }
+  uint32_t t0 = micros();
+  snapr::SolveResult r = snapr::solve(in);
+  Serial.printf("test: put in (%.2f, %.2f) in, got (%.3f, %.3f) in, %lu us to solve\n", xIn, yIn, r.x / 0.0254,
+                r.y / 0.0254, (unsigned long)(micros() - t0));
+}
+
+static void command(String s) {
+  s.trim();
+  float a = 0, b = 0;
+  if (s == "help") {
+    Serial.println("show | frame W H (mm, mic centre to centre) | temp C | speed FPS (at the target) | descent DEG");
+    Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | test X Y (inches) | status");
+    Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
+  } else if (s == "show") showSettings();
+  else if (sscanf(s.c_str(), "frame %f %f", &a, &b) == 2) { settings.frameW_mm = a; settings.frameH_mm = b; saveSettings(); showSettings(); }
+  else if (sscanf(s.c_str(), "temp %f", &a) == 1) { settings.tempC = a; saveSettings(); showSettings(); }
+  else if (sscanf(s.c_str(), "speed %f", &a) == 1) { settings.speedFps = a; saveSettings(); showSettings(); }
+  else if (sscanf(s.c_str(), "descent %f", &a) == 1) { settings.descentDeg = a; saveSettings(); showSettings(); }
+  else if (sscanf(s.c_str(), "limit %f", &a) == 1) { settings.limitFt = a; saveSettings(); showSettings(); }
+  else if (sscanf(s.c_str(), "pair %f", &a) == 1) { settings.pairId = (uint16_t)a; saveSettings(); showSettings(); }
+  else if (s == "crack up" || s == "crack down") { setCrackDown(s == "crack down", true); showSettings(); }
+  else if (s == "zero") Serial.println(tiltZero() ? "tilt zeroed: this is plumb" : "no tilt sensor");
+  else if (sscanf(s.c_str(), "test %f %f", &a, &b) == 2) selfTest(a, b);
+  else if (s == "status") { sendStatus(); Serial.println("status sent"); }
+  else if (s.length()) Serial.println("? type help");
+}
+
+// ---------------------------------------------------------------- setup / loop
+void setup() {
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, LOW);
+  Serial.begin(115200);
+  uint32_t t0 = millis();
+  while (!Serial && millis() - t0 < 2000) delay(10);
+  Serial.println("\nSNAPR target unit");
+  loadSettings();
+  randomSeed(esp_random());
+  if (!tiltBegin()) Serial.println("tilt sensor not found: hits will assume the frame is plumb");
+  gpsBegin();
+  if (!radioBegin()) Serial.println("radio not working: hits only on USB");
+  if (!captureBegin()) Serial.println("CAPTURE FAILED: no mics");
+  prefs.begin("snapr", true);
+  bool down = prefs.getBool("down", false);
+  prefs.end();
+  setCrackDown(down, false);
+  showSettings();
+  Serial.println("listening (type help)");
+  sendStatus();
+}
+
+void loop() {
+  if (captureEventReady()) {
+    ShotTimes st;
+    captureTake(st);
+    captureRearm();        // listening again now (capture.cpp ignores the next LOCKOUT_MS: ringing, echoes)
+    handleEvent(st);       // sending the hit takes ~70 ms; the mics keep listening meanwhile
+  }
+  gpsPoll();
+  uint8_t buf[64];
+  int n = radioReceive(buf, sizeof buf);
+  if (n > 0) handlePacket(buf, n);
+  pumpSend();
+  if (millis() - lastStatusMs > STATUS_EVERY_MS) { lastStatusMs = millis(); sendStatus(); }
+  static String line;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n' || c == '\r') { command(line); line = ""; }
+    else if (line.length() < 80) line += c;
+  }
+  delay(1);
+}

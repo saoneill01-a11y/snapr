@@ -1,0 +1,192 @@
+// SNAPR target capture. See capture.h.
+#include "capture.h"
+#include "config.h"
+#include "driver/mcpwm_cap.h"
+#include "driver/gpio.h"
+#include "esp_timer.h"
+
+struct Chan {
+  int mic;                 // 0-3, or -1 for PPS
+  int group;
+  mcpwm_cap_channel_handle_t h;
+  volatile bool seen;      // start edge seen this event (falling for crack UP, rising for DOWN)
+  volatile bool rose;      // and the end edge after it
+  volatile uint32_t fall, rise;   // start and end edge (names from crack UP)
+};
+
+// order: g0 mic1, g0 mic2, g0 mic3, g1 mic3 copy, g1 mic4, g1 PPS
+static Chan ch[6] = {
+  {0, 0, nullptr, false, false, 0, 0}, {1, 0, nullptr, false, false, 0, 0}, {2, 0, nullptr, false, false, 0, 0},
+  {2, 1, nullptr, false, false, 0, 0}, {3, 1, nullptr, false, false, 0, 0}, {-1, 1, nullptr, false, false, 0, 0},
+};
+static mcpwm_cap_timer_handle_t timer[2] = {nullptr, nullptr};
+static uint32_t ticksPerUs = 80;
+static volatile bool armed = false;
+static volatile bool anySeen = false;
+static volatile int64_t firstAt = 0;
+static volatile int64_t quietUntil = 0;   // ignore new edges until then (ringing and echoes after an event)
+static volatile uint32_t ppsTicksG1 = 0, ppsCount = 0;
+static int32_t groupOffset = 0;      // g0 ticks = g1 ticks + groupOffset
+static bool offsetKnown = false;
+static volatile bool softMode = false;   // measuring the offset by software catches (see measureOffset)
+static volatile bool softSeen = false;
+static volatile uint32_t softValue = 0;
+static volatile bool crackDown = false;  // DOWN: levels set below rest, the comparators rest LOW and go HIGH on a crack
+
+static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_event_data_t *e, void *user) {
+  Chan *c = (Chan *)user;
+  if (softMode) {                                // a software catch, not an edge
+    if (c->mic >= 0) { softValue = e->cap_value; softSeen = true; }
+    return false;
+  }
+  if (c->mic < 0) {                              // GPS PPS: rising edge each second
+    if (e->cap_edge == MCPWM_CAP_EDGE_POS) { ppsTicksG1 = e->cap_value; ppsCount = ppsCount + 1; }
+    return false;
+  }
+  if (!armed) return false;
+  if (e->cap_edge == (crackDown ? MCPWM_CAP_EDGE_POS : MCPWM_CAP_EDGE_NEG)) {
+    if (!anySeen && esp_timer_get_time() < quietUntil) return false;
+    if (!c->seen) {
+      c->seen = true;
+      c->fall = e->cap_value;
+      if (!anySeen) { anySeen = true; firstAt = esp_timer_get_time(); }
+    }
+  } else if (c->seen && !c->rose) {
+    c->rose = true;
+    c->rise = e->cap_value;
+  }
+  return false;
+}
+
+static bool ok(esp_err_t err, const char *what) {
+  if (err != ESP_OK) Serial.printf("capture: %s failed (%s)\n", what, esp_err_to_name(err));
+  return err == ESP_OK;
+}
+
+// Back-up for when mic 3's pin can't feed a channel in both groups: read both timers by software, in the order
+// g0, g1, g1, g0, and average, so the time between the reads cancels. Both timers run from one clock, so once is enough.
+static bool softCatch(Chan &c, uint32_t &v) {
+  softSeen = false;
+  if (mcpwm_capture_channel_trigger_soft_catch(c.h) != ESP_OK) return false;
+  int64_t t0 = esp_timer_get_time();
+  while (!softSeen) if (esp_timer_get_time() - t0 > 1000) return false;
+  v = softValue;
+  return true;
+}
+
+static bool measureOffset() {
+  Chan &a = ch[0], &b = ch[4];                   // mic 1 (group 0) and mic 4 (group 1)
+  int32_t best[7];
+  int n = 0;
+  softMode = true;
+  for (int k = 0; k < 7; k++) {
+    uint32_t a1, b1, b2, a2;
+    bool ok = softCatch(a, a1) && softCatch(b, b1) && softCatch(b, b2) && softCatch(a, a2);   // median below drops a try an interrupt upset
+    if (ok) best[n++] = (int32_t)(a1 + (uint32_t)((int32_t)(a2 - a1) / 2) - (b1 + (uint32_t)((int32_t)(b2 - b1) / 2)));
+  }
+  softMode = false;
+  if (n < 3) return false;
+  for (int i = 1; i < n; i++) for (int j = i; j > 0 && best[j] < best[j - 1]; j--) { int32_t t = best[j]; best[j] = best[j - 1]; best[j - 1] = t; }
+  groupOffset = best[n / 2];                     // median of the tries
+  offsetKnown = true;
+  return true;
+}
+
+bool captureBegin() {
+  for (int g = 0; g < 2; g++) {
+    mcpwm_capture_timer_config_t tc = {};
+    tc.group_id = g;
+    tc.clk_src = MCPWM_CAPTURE_CLK_SRC_DEFAULT;
+    if (!ok(mcpwm_new_capture_timer(&tc, &timer[g]), "timer")) return false;
+  }
+  for (auto &c : ch) {
+    mcpwm_capture_channel_config_t cc = {};
+    cc.gpio_num = c.mic < 0 ? PIN_GPS_PPS : PIN_MIC[c.mic];
+    cc.prescale = 1;
+    cc.flags.neg_edge = 1;
+    cc.flags.pos_edge = 1;
+    cc.flags.pull_up = c.mic >= 0;     // comparator outputs only pull LOW
+    if (!ok(mcpwm_new_capture_channel(timer[c.group], &cc, &c.h), "channel")) {
+      if (&c == &ch[3]) { Serial.println("capture: mic 3 copy failed; measuring the timer offset by software"); c.h = nullptr; continue; }
+      return false;
+    }
+    mcpwm_capture_event_callbacks_t cb = {};
+    cb.on_cap = onCap;
+    ok(mcpwm_capture_channel_register_event_callbacks(c.h, &cb, &c), "callback");
+    ok(mcpwm_capture_channel_enable(c.h), "enable");
+    if (c.mic >= 0) gpio_pullup_en((gpio_num_t)PIN_MIC[c.mic]);
+  }
+  // start both timers back to back; the mic 3 copy then measures the exact offset on every shot
+  for (int g = 0; g < 2; g++) ok(mcpwm_capture_timer_enable(timer[g]), "timer enable");
+  ok(mcpwm_capture_timer_start(timer[0]), "timer start");
+  ok(mcpwm_capture_timer_start(timer[1]), "timer start");
+  uint32_t hz = 0;
+  mcpwm_capture_timer_get_resolution(timer[0], &hz);
+  if (hz >= 1000000) ticksPerUs = hz / 1000000;
+  if (!ch[3].h) {
+    if (measureOffset()) Serial.printf("capture: timer offset %ld ticks (software)\n", (long)groupOffset);
+    else Serial.println("CAPTURE: couldn't measure the timer offset: mic 4 and GPS time won't work");
+  }
+  armed = true;
+  return true;
+}
+
+bool captureEventReady() {
+  return armed && anySeen && (esp_timer_get_time() - firstAt) > (int64_t)EVENT_WINDOW_US;
+}
+
+void captureTake(ShotTimes &out) {
+  armed = false;
+  // group offset from mic 3, seen by both groups
+  out.offsetFresh = false;
+  if (ch[2].seen && ch[3].h && ch[3].seen) {
+    groupOffset = (int32_t)(ch[2].fall - ch[3].fall);
+    offsetKnown = true;
+    out.offsetFresh = true;
+  }
+  out.mask = 0;
+  for (int i = 0; i < 4; i++) { out.ticks[i] = 0; out.pulseUs[i] = 0; }
+  for (int k = 0; k < 5; k++) {
+    Chan &c = ch[k];
+    if (k == 3 || !c.seen) continue;                 // skip the mic 3 copy
+    uint32_t t = c.fall;
+    if (c.group == 1) {
+      if (!offsetKnown) continue;                    // can't place mic 4 in time yet
+      t += (uint32_t)groupOffset;
+    }
+    out.mask |= 1 << c.mic;
+    out.ticks[c.mic] = t;
+    if (c.rose) out.pulseUs[c.mic] = (float)(uint32_t)(c.rise - c.fall) / ticksPerUs;
+  }
+  out.firstUs64 = firstAt;
+  out.firstUs = (uint32_t)firstAt;
+  out.ppsCount = ppsCount;
+  out.ppsTicks = ppsTicksG1 + (uint32_t)groupOffset;
+}
+
+void captureRearm() {
+  // listen again at once, but ignore the LOCKOUT_MS after the event's window. Timed from the event itself, not from
+  // when the loop gets here: sending the hit can take 100+ ms, and the next shot must still be caught after it.
+  quietUntil = firstAt + EVENT_WINDOW_US + (int64_t)LOCKOUT_MS * 1000;
+  for (auto &c : ch) { c.seen = false; c.rose = false; }
+  anySeen = false;
+  armed = true;
+}
+
+uint32_t captureTicksPerUs() { return ticksPerUs; }
+uint32_t capturePpsCount() { return ppsCount; }
+
+void captureSetDown(bool down) {
+  armed = false;                                 // start clean: an edge half-seen the old way would confuse the next event
+  crackDown = down;
+  for (auto &c : ch) { c.seen = false; c.rose = false; }
+  anySeen = false;
+  armed = true;
+}
+bool captureDown() { return crackDown; }
+
+uint8_t captureRestBad() {
+  uint8_t m = 0;
+  for (int i = 0; i < 4; i++) if (digitalRead(PIN_MIC[i]) == (crackDown ? HIGH : LOW)) m |= 1 << i;
+  return m;
+}

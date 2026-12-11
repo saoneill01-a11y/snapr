@@ -1,0 +1,442 @@
+// SNAPR bench box (drafted Dec 8, 2026; NOT yet run on hardware)
+//
+// Heltec WiFi LoRa 32 V4 (ESP32-S3) with GPS, in the bench box beside BLIPR. It:
+//   1. hears each shot go off with its built-in mic and stamps it on GPS time (start of the time of flight)
+//   2. receives the target box's hits by LoRa, acknowledges them, and works out the time of flight
+//   3. passes everything to Range Book over Bluetooth (Bluetooth API: PROTOCOL.md)
+//   4. passes settings from Range Book on to the target (frame size, temperature, bullet speed, ...)
+// Range Book does the rest: BLIPR's time window, the calibration offset, plotting, BC.
+//
+// USB serial (115200) prints everything and takes the same commands as Bluetooth; type HELP.
+//
+// Build:  arduino-cli compile --fqbn esp32:esp32:heltec_wifi_lora_32_V4:CDCOnBoot=cdc firmware/SnaprBench
+// Needs RadioLib (arduino-cli lib install RadioLib).
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
+#include "config.h"
+#include "capture.h"
+#include "gps.h"
+#include "radio.h"
+
+static const char *FW = "0.2.0";
+static const char *DEVICE_NAME = "RB SNAPR";
+#define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
+#define HIT_UUID    "bac90002-31a3-4253-8e7f-46e05b0e1f96"
+#define STATUS_UUID "bac90003-31a3-4253-8e7f-46e05b0e1f96"
+#define CMD_UUID    "bac90004-31a3-4253-8e7f-46e05b0e1f96"
+#define SHOT_UUID   "bac90005-31a3-4253-8e7f-46e05b0e1f96"
+
+static Preferences prefs;
+static uint16_t pairId = 1;
+static char bootId[9];
+
+// ---------------------------------------------------------------- Bluetooth
+static BLECharacteristic *chHit, *chStatus, *chCmd, *chShot;
+static volatile bool connected = false, needAdvertise = false;
+
+class ServerCB : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override { connected = true; Serial.println("Bluetooth: phone connected"); }
+  void onDisconnect(BLEServer *) override { connected = false; needAdvertise = true; Serial.println("Bluetooth: phone left"); }
+};
+
+static const int QN = 8;
+static char cmdQueue[QN][160];
+static volatile int qHead = 0, qTail = 0;
+static portMUX_TYPE qMux = portMUX_INITIALIZER_UNLOCKED;
+class CmdCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    String v = c->getValue();
+    portENTER_CRITICAL(&qMux);
+    int next = (qHead + 1) % QN;
+    if (next != qTail) {
+      size_t n = v.length() < 159 ? v.length() : 159;
+      memcpy(cmdQueue[qHead], v.c_str(), n);
+      cmdQueue[qHead][n] = 0;
+      qHead = next;
+    }
+    portEXIT_CRITICAL(&qMux);
+  }
+};
+
+static void notifyText(BLECharacteristic *ch, const char *s) {
+  ch->setValue((uint8_t *)s, strlen(s));
+  if (connected) ch->notify();
+}
+
+// ---------------------------------------------------------------- small helpers
+static uint16_t batteryMv() {
+  pinMode(PIN_ADC_CTRL, OUTPUT);
+  digitalWrite(PIN_ADC_CTRL, HIGH);
+  delayMicroseconds(200);
+  uint32_t mv = analogReadMilliVolts(PIN_BATT);
+  digitalWrite(PIN_ADC_CTRL, LOW);
+  return (uint16_t)(mv * 4.9f * 1.045f);   // the V4's divider (Meshtastic's figure; check with a meter)
+}
+
+static void header(PktHeader &h, char type, uint16_t s) {
+  h.magic = PKT_MAGIC; h.version = PKT_VERSION; h.type = type; h.pairId = pairId; h.seq = s;
+}
+
+// GPS time difference b - a in microseconds (handles midnight)
+static int64_t gpsDiffUs(uint32_t aSec, uint32_t aUs, uint32_t bSec, uint32_t bUs) {
+  int64_t ds = ((int64_t)bSec - (int64_t)aSec + 86400) % 86400;
+  if (ds > 43200) ds -= 86400;
+  return ds * 1000000 + (int64_t)bUs - (int64_t)aUs;
+}
+
+// ---------------------------------------------------------------- bench shots (the bench mic)
+struct BenchShot { uint32_t n; bool gps; uint32_t sec, us; uint32_t ms; float pulseUs; };
+static BenchShot lastShot = {0, false, 0, 0, 0, 0};
+static uint32_t shotCount = 0;
+
+static void handleShot(const ShotTimes &st) {
+  BenchShot s = {};
+  s.n = ++shotCount;
+  s.ms = millis() - (uint32_t)((esp_timer_get_time() - st.atUs) / 1000);
+  s.pulseUs = st.pulseUs;
+  GpsTime g = gpsTime();
+  if (g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 1) {
+    int64_t since = (int64_t)(int32_t)(st.ticks - st.ppsTicks) / (int64_t)captureTicksPerUs();
+    int64_t sec = (int64_t)g.utcSecOfDay + (int64_t)(st.ppsCount - g.ppsCount);
+    if (since < 0) { since += 1000000; sec -= 1; }
+    if (since < 1000000) {
+      s.gps = true;
+      s.sec = (uint32_t)((sec % 86400 + 86400) % 86400);
+      s.us = (uint32_t)since;
+    }
+  }
+  lastShot = s;
+  char j[160];
+  if (s.gps)
+    snprintf(j, sizeof j, "{\"n\":%lu,\"gs\":%lu,\"gus\":%lu,\"pw\":%.0f,\"b\":\"%s\"}", (unsigned long)s.n,
+             (unsigned long)s.sec, (unsigned long)s.us, s.pulseUs, bootId);
+  else
+    snprintf(j, sizeof j, "{\"n\":%lu,\"pw\":%.0f,\"b\":\"%s\"}", (unsigned long)s.n, s.pulseUs, bootId);
+  notifyText(chShot, j);
+  Serial.printf("shot %lu: %s\n", (unsigned long)s.n, j);
+}
+
+// ---------------------------------------------------------------- hits from the target
+static const int KEEP = 100;                 // hits kept for SYNC after a reconnect
+static char kept[KEEP][240];
+static uint32_t keptN[KEEP];
+static uint32_t hitCount = 0;
+static struct { uint16_t seq; uint32_t ms; } recent[16];
+static int recentAt = 0;
+
+static bool seenBefore(uint16_t seq) {
+  for (auto &r : recent) if (r.ms && r.seq == seq && millis() - r.ms < 60000) return true;
+  recent[recentAt] = {seq, millis() | 1};
+  recentAt = (recentAt + 1) % 16;
+  return false;
+}
+
+static void ack(uint16_t seq) {
+  PktAck a;
+  header(a.h, 'A', seq);
+  delay(5);                                   // let the target get back to listening
+  radioSend(&a, sizeof a);
+}
+
+static void handleHit(const PktHit &p, uint32_t rxMs) {
+  ack(p.h.seq);
+  if (seenBefore(p.h.seq)) return;           // a resend of one we already have (our ack got lost)
+  uint32_t n = ++hitCount;
+  // which bench shot it belongs to, and the time of flight
+  long tofUs = -1;
+  long agoMs = -1;
+  bool gpsHit = p.flags & 0x80;
+  if (lastShot.n) {
+    agoMs = (long)(rxMs - lastShot.ms);
+    if (gpsHit && lastShot.gps) {
+      int64_t d = gpsDiffUs(lastShot.sec, lastShot.us, p.utcSecOfDay, p.usIntoSec);
+      if (d > 0 && d < (int64_t)HIT_MATCH_MS * 1000) tofUs = (long)d;
+    }
+  }
+  char dt[48] = "";
+  int o = 0;
+  for (int i = 0; i < 4; i++) {
+    if (p.dtQuarterUs[i] == 0xFFFF) o += snprintf(dt + o, sizeof dt - o, "%snull", i ? "," : "");
+    else o += snprintf(dt + o, sizeof dt - o, "%s%.2f", i ? "," : "", p.dtQuarterUs[i] / 4.0f);
+  }
+  char j[240];
+  int k = snprintf(j, sizeof j,
+                   "{\"n\":%lu,\"x\":%d,\"y\":%d,\"m\":%u,\"f\":%.1f,\"bad\":%d,\"m3\":%d,\"ln\":%.2f,\"rl\":%.2f,"
+                   "\"sw\":%.1f,\"dt\":[%s],\"pw\":%u",
+                   (unsigned long)n, p.xMm, p.yMm, p.flags & 0x0F, p.rmsTenthUs / 10.0f, (p.flags & 0x10) ? 1 : 0,
+                   (p.flags & 0x20) ? 1 : 0, p.leanCdeg / 100.0f, p.rollCdeg / 100.0f, p.swayTenthDeg / 10.0f, dt,
+                   p.pulseUs);
+  if (tofUs >= 0) k += snprintf(j + k, sizeof j - k, ",\"tof\":%ld,\"s\":%lu", tofUs, (unsigned long)lastShot.n);
+  else if (agoMs >= 0) k += snprintf(j + k, sizeof j - k, ",\"ago\":%ld,\"s\":%lu", agoMs, (unsigned long)lastShot.n);
+  snprintf(j + k, sizeof j - k, ",\"b\":\"%s\"}", bootId);
+  int slot = (n - 1) % KEEP;
+  strncpy(kept[slot], j, sizeof kept[slot]);
+  keptN[slot] = n;
+  notifyText(chHit, j);
+  Serial.printf("hit %lu: x %+.2f in, y %+.2f in  %s\n", (unsigned long)n, p.xMm / 25.4, p.yMm / 25.4, j);
+  digitalWrite(PIN_LED, HIGH);
+  delay(30);
+  digitalWrite(PIN_LED, LOW);
+}
+
+// latest target status
+static PktStatus tgt;
+static uint32_t tgtAtMs = 0;
+static float tgtRssi = 0;
+
+// ---------------------------------------------------------------- settings to the target (resent until acked)
+static PktConfig cfgOut;
+static bool cfgPending = false;
+static uint8_t cfgTries = 0;
+static uint32_t cfgDueMs = 0;
+static uint16_t cfgSeq = 0;
+
+static void cfgBlank(PktConfig &c) {
+  memset(&c, 0, sizeof c);
+  c.tempTenthC = -32768;
+  c.descentCdeg = -32768;
+  c.limitFt = 255;
+}
+
+static void cfgSend() {
+  header(cfgOut.h, 'C', ++cfgSeq);
+  radioSend(&cfgOut, sizeof cfgOut);
+  cfgPending = true;
+  cfgTries = 1;
+  cfgDueMs = millis() + 800;
+}
+
+static void cfgResend() {
+  if (!cfgPending || (int32_t)(millis() - cfgDueMs) < 0) return;
+  if (cfgTries >= 5) {
+    cfgPending = false;
+    Serial.println("target didn't answer the settings");
+    notifyText(chStatus, "{\"cfg\":\"no answer\"}");
+    return;
+  }
+  radioSend(&cfgOut, sizeof cfgOut);
+  cfgTries++;
+  cfgDueMs = millis() + 800 + random(400);
+}
+
+// ---------------------------------------------------------------- status
+static void pushStatus() {
+  GpsTime g = gpsTime();
+  char j[400];
+  int k = snprintf(j, sizeof j,
+                   "{\"bat\":%u,\"gps\":%d,\"sat\":%u,\"pair\":%u,\"shots\":%lu,\"hits\":%lu,\"low\":%d,\"fw\":\"%s\","
+                   "\"b\":\"%s\",\"crack\":\"%s\"",
+                   batteryMv(), g.fix ? 1 : 0, g.sats, pairId, (unsigned long)shotCount, (unsigned long)hitCount,
+                   captureRestBad() ? 1 : 0, FW, bootId, captureDown() ? "down" : "up");
+  if (tgtAtMs) {
+    k += snprintf(j + k, sizeof j - k,
+                  ",\"t\":{\"age\":%lu,\"rssi\":%.0f,\"bat\":%u,\"ln\":%.2f,\"rl\":%.2f,\"sw\":%.1f,\"tilt\":%u,"
+                  "\"gps\":%d,\"sat\":%u,\"dead\":%u,\"low\":%u,\"w\":%u,\"h\":%u,\"temp\":%.1f,\"spd\":%u,"
+                  "\"shots\":%u,\"up\":%lu}",
+                  (unsigned long)((millis() - tgtAtMs) / 1000), tgtRssi, tgt.batteryMv, tgt.leanCdeg / 100.0f,
+                  tgt.rollCdeg / 100.0f, tgt.swayTenthDeg / 10.0f, tgt.flags & 3, (tgt.flags & 4) ? 1 : 0, tgt.sats,
+                  tgt.micDead, tgt.micRestLow, tgt.frameWMm, tgt.frameHMm, tgt.tempTenthC / 10.0f, tgt.speedFps,
+                  tgt.shots, (unsigned long)tgt.uptimeS);
+  }
+  snprintf(j + k, sizeof j - k, "}");
+  notifyText(chStatus, j);
+}
+
+static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
+  if (len < (int)sizeof(PktHeader)) return;
+  const PktHeader *h = (const PktHeader *)buf;
+  if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != pairId) return;
+  if (h->type == 'H' && len >= (int)sizeof(PktHit)) handleHit(*(const PktHit *)buf, rxMs);
+  else if (h->type == 'S' && len >= (int)sizeof(PktStatus)) {
+    memcpy(&tgt, buf, sizeof tgt);
+    tgtAtMs = millis();
+    tgtRssi = radioLastRssi();
+    Serial.printf("target status: battery %u mV, lean %.2f, roll %.2f, %u shots, signal %.0f dBm\n", tgt.batteryMv,
+                  tgt.leanCdeg / 100.0f, tgt.rollCdeg / 100.0f, tgt.shots, tgtRssi);
+    pushStatus();
+  } else if (h->type == 'A' && cfgPending && h->seq == cfgSeq) {
+    cfgPending = false;
+    Serial.println("target took the settings");
+    notifyText(chStatus, "{\"cfg\":\"ok\"}");
+  }
+}
+
+// ---------------------------------------------------------------- commands (Bluetooth and USB)
+static void testHit() {
+  char j[200];
+  uint32_t n = ++hitCount;
+  long x = random(-60, 61), y = random(-60, 61);
+  snprintf(j, sizeof j, "{\"n\":%lu,\"x\":%ld,\"y\":%ld,\"m\":15,\"f\":1.2,\"bad\":0,\"m3\":0,\"ln\":0,\"rl\":0,\"sw\":0,"
+           "\"test\":1,\"b\":\"%s\"}", (unsigned long)n, x, y, bootId);
+  int slot = (n - 1) % KEEP;
+  strncpy(kept[slot], j, sizeof kept[slot]);
+  keptN[slot] = n;
+  notifyText(chHit, j);
+  Serial.println(j);
+}
+
+static void handleCommand(char *s) {
+  while (*s == ' ') s++;
+  char word[16] = "";
+  sscanf(s, "%15s", word);
+  for (char *p = word; *p; p++) *p = toupper(*p);
+  const char *rest = s + strlen(word);
+  if (!strcmp(word, "HELP")) {
+    Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
+    Serial.println("ZERO (frame is plumb now) | PAIR n | STATUS | SYNC n | TEST");
+    Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
+  } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO")) {
+    cfgBlank(cfgOut);
+    if (!strcmp(word, "ZERO")) cfgOut.command = 1;
+    char key[16];
+    float v;
+    const char *p = rest;
+    int used;
+    while (sscanf(p, " %15[a-z]=%f%n", key, &v, &used) == 2) {
+      p += used;
+      if (!strcmp(key, "w")) cfgOut.frameWMm = (uint16_t)lroundf(v);
+      else if (!strcmp(key, "h")) cfgOut.frameHMm = (uint16_t)lroundf(v);
+      else if (!strcmp(key, "temp")) cfgOut.tempTenthC = (int16_t)lroundf(v * 10);
+      else if (!strcmp(key, "speed")) cfgOut.speedFps = (uint16_t)lroundf(v);
+      else if (!strcmp(key, "descent")) cfgOut.descentCdeg = (int16_t)lroundf(v * 100);
+      else if (!strcmp(key, "limit")) cfgOut.limitFt = (uint8_t)constrain(lroundf(v), 0, 254);
+      else if (!strcmp(key, "zero")) cfgOut.command = v ? 1 : 0;
+    }
+    cfgSend();
+    Serial.println("settings sent to the target");
+  } else if (!strcmp(word, "CRACK")) {
+    char dir[8] = "";
+    sscanf(rest, " %7s", dir);
+    for (char *p = dir; *p; p++) *p = toupper(*p);
+    if (strcmp(dir, "UP") && strcmp(dir, "DOWN")) { Serial.println("CRACK UP or CRACK DOWN"); return; }
+    bool down = !strcmp(dir, "DOWN");
+    captureSetDown(down);
+    prefs.begin("snapr", false);
+    prefs.putBool("down", down);
+    prefs.end();
+    cfgBlank(cfgOut);
+    cfgOut.command = down ? 3 : 2;
+    cfgSend();
+    Serial.printf("crack %s here; sent to the target\n", down ? "DOWN" : "UP");
+    if (captureRestBad()) Serial.printf("warning: the bench mic's level is too close to rest: turn its pot %s a little\n", down ? "down" : "up");
+    pushStatus();
+  } else if (!strcmp(word, "PAIR")) {
+    int n = atoi(rest);
+    if (n > 0 && n < 65536) {
+      pairId = n;
+      prefs.begin("snapr", false);
+      prefs.putUShort("pair", pairId);
+      prefs.end();
+      tgtAtMs = 0;
+    }
+    pushStatus();
+  } else if (!strcmp(word, "STATUS") || !strcmp(word, "STAT")) {
+    pushStatus();
+  } else if (!strcmp(word, "SYNC")) {
+    uint32_t after = strtoul(rest, nullptr, 10);
+    for (uint32_t n = after + 1; n <= hitCount; n++) {
+      int slot = (n - 1) % KEEP;
+      if (keptN[slot] == n) { notifyText(chHit, kept[slot]); delay(20); }
+    }
+  } else if (!strcmp(word, "TEST")) {
+    testHit();
+  } else if (word[0]) {
+    Serial.println("? type HELP");
+  }
+}
+
+// ---------------------------------------------------------------- setup / loop
+void setup() {
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, LOW);
+  Serial.begin(115200);
+  uint32_t t0 = millis();
+  while (!Serial && millis() - t0 < 2000) delay(10);
+  Serial.printf("\nSNAPR bench box %s\n", FW);
+  prefs.begin("snapr", true);
+  pairId = prefs.getUShort("pair", 1);
+  bool down = prefs.getBool("down", false);
+  prefs.end();
+  randomSeed(esp_random());
+  snprintf(bootId, sizeof bootId, "%08lx", (unsigned long)esp_random());
+
+  gpsBegin();
+  if (!radioBegin()) Serial.println("radio not working: no hits will arrive");
+  if (!captureBegin()) Serial.println("CAPTURE FAILED: no bench mic");
+  captureSetDown(down);
+
+  BLEDevice::init(DEVICE_NAME);
+  BLEDevice::setMTU(185);
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new ServerCB());
+  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 20);
+  chHit = svc->createCharacteristic(HIT_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  chStatus = svc->createCharacteristic(STATUS_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  chCmd = svc->createCharacteristic(CMD_UUID, BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  chShot = svc->createCharacteristic(SHOT_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+#ifdef CONFIG_BLUEDROID_ENABLED
+  chHit->addDescriptor(new BLE2902());
+  chStatus->addDescriptor(new BLE2902());
+  chShot->addDescriptor(new BLE2902());
+#endif
+  chCmd->setCallbacks(new CmdCB());
+  chHit->setValue("{}");
+  chShot->setValue("{}");
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(SVC_UUID);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+
+  pushStatus();
+  Serial.printf("pair %u, listening (type HELP)\n", pairId);
+  Serial.printf("crack %s\n", captureDown() ? "DOWN" : "UP");
+  if (captureRestBad()) Serial.printf("warning: the bench mic's level is too close to rest: turn its pot %s a little\n",
+                                     captureDown() ? "down" : "up");
+}
+
+void loop() {
+  // after each shot, ignore the mic for SHOT_LOCKOUT_MS without stopping the loop: a hit often lands in that time
+  // and must be acked at once (the shot simulator found a blocking delay here made the acks collide)
+  static bool locked = false;
+  static uint32_t rearmAt = 0;
+  if (captureEventReady()) {
+    ShotTimes st;
+    captureTake(st);
+    handleShot(st);
+    locked = true;
+    rearmAt = millis() + SHOT_LOCKOUT_MS;
+  }
+  if (locked && (int32_t)(millis() - rearmAt) >= 0) { locked = false; captureRearm(); }
+  gpsPoll();
+  uint8_t buf[64];
+  int n = radioReceive(buf, sizeof buf);
+  if (n > 0) handlePacket(buf, n, millis());
+  cfgResend();
+
+  static uint32_t lastStatus = 0;
+  if (millis() - lastStatus > BLE_STATUS_MS) { lastStatus = millis(); pushStatus(); }
+
+  while (qTail != qHead) {
+    char c[160];
+    portENTER_CRITICAL(&qMux);
+    memcpy(c, cmdQueue[qTail], sizeof c);
+    qTail = (qTail + 1) % QN;
+    portEXIT_CRITICAL(&qMux);
+    handleCommand(c);
+  }
+  static char usb[160];
+  static size_t usbLen = 0;
+  while (Serial.available()) {
+    char ch = Serial.read();
+    if (ch == '\n' || ch == '\r') { if (usbLen) { usb[usbLen] = 0; handleCommand(usb); usbLen = 0; } }
+    else if (usbLen < sizeof(usb) - 1) usb[usbLen++] = ch;
+  }
+  if (needAdvertise) { needAdvertise = false; delay(200); BLEDevice::startAdvertising(); }
+  delay(1);
+}

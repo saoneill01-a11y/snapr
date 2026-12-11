@@ -1,0 +1,57 @@
+// SNAPR target: pins, timing constants and the settings kept in flash.
+#pragma once
+#include <Arduino.h>
+
+// ---------------------------------------------------------------- pins (Heltec WiFi LoRa 32 V4)
+// Comparator outputs (LM339, open collector, pull LOW on a crack). Mic numbers match the jacks:
+// 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right (as the shooter sees the frame).
+// NOTE: mic 1 was on GPIO46 in the first wiring draft, but the V4 uses GPIO46 for its LoRa power amplifier
+// (GC1109 "CPS"), so mic 1 moved to GPIO6 (Dec 8; free on the V4, same J3 row as the others).
+static const int PIN_MIC[4] = {6, 45, 3, 4};
+static const int PIN_LED = 35;        // white LED
+static const int PIN_VEXT = 36;       // LOW = power on for the LoRa front end (and the screen, not fitted)
+static const int PIN_ADC_CTRL = 37;   // HIGH = battery divider on
+static const int PIN_BATT = 1;        // battery voltage (divider)
+// LoRa SX1262
+static const int PIN_LORA_CS = 8, PIN_LORA_SCK = 9, PIN_LORA_MOSI = 10, PIN_LORA_MISO = 11;
+static const int PIN_LORA_RST = 12, PIN_LORA_BUSY = 13, PIN_LORA_DIO1 = 14;
+// LoRa front end (V4.2 GC1109 / V4.3 KCT8103L), from Meshtastic's heltec_v4 variant
+static const int PIN_FEM_POWER = 7;   // HIGH = front-end power on
+static const int PIN_FEM_CSD = 2;     // HIGH = front end enabled
+static const int PIN_FEM_CPS = 46;    // V4.2: HIGH = full power amplifier
+static const int PIN_FEM_CTX = 5;     // V4.3: LOW = receive through the low-noise amp
+// GPS (L76K)
+static const int PIN_GPS_RX = 38;     // data from the GPS
+static const int PIN_GPS_TX = 39;     // data to the GPS
+static const int PIN_GPS_PPS = 41;
+static const int PIN_GPS_EN = 34;     // LOW = GPS on
+static const int PIN_GPS_RESET = 42;  // LOW = reset
+static const int PIN_GPS_STANDBY = 40;  // HIGH = keep awake
+// Tilt sensor (GY-521 / MPU-6050) on the screen's I2C pins (no screen fitted)
+static const int PIN_SDA = 17, PIN_SCL = 18;
+
+// ---------------------------------------------------------------- timing
+static const uint32_t EVENT_WINDOW_US = 8000;   // after the first mic fires, wait this long for the others
+static const uint32_t LOCKOUT_MS = 40;          // then ignore everything (ringing, echoes off the frame)
+static const float CRACK_MAX_PULSE_US = 400;    // a crack's comparator pulse is short; a blast's is long (TUNE)
+static const float RMS_MAX_US = 15;             // a 4-mic fit worse than this is flagged "bad fit" (TUNE)
+static const uint32_t STATUS_EVERY_MS = 30000;
+
+// ---------------------------------------------------------------- settings (flash)
+struct Settings {
+  uint16_t pairId = 1;          // shared with the bench box; packets with another id are ignored
+  float frameW_mm = 914.4;      // mic 1 to mic 2 (centre to centre), mm
+  float frameH_mm = 914.4;      // mic 1 to mic 3, mm
+  float tempC = 15.0;           // air temperature (from the bench / BLIPR)
+  float speedFps = 2600;        // bullet speed AT THE TARGET (Range Book works it out from BLIPR's speed)
+  float descentDeg = 0;         // bullet's downward angle at the target (Range Book, from its drop table)
+  float limitFt = 8;            // ignore anything farther than this from the frame centre (0 = no limit)
+  // tilt zero: the "up" direction and the frame's normal in sensor axes, saved by the "zero" command
+  float up[3] = {0, 1, 0};
+  float normal[3] = {-1, 0, 0}; // sensor axis pointing toward the shooter (board in the slot: -X)
+  bool tiltZeroed = false;
+};
+
+extern Settings settings;
+void loadSettings();
+void saveSettings();

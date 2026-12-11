@@ -1,0 +1,52 @@
+# SNAPR radio packets (target box <-> bench box), version 1
+
+LoRa 915 MHz, SF9, 500 kHz, coding 4/5, sync word 0x12 (private). Little-endian, packed, no padding.
+Every packet starts with the same 7-byte header; a box ignores packets whose `pairId` isn't its own.
+
+| Field | Type | Notes |
+|---|---|---|
+| magic | u8 | 0x53 ('S') |
+| version | u8 | 1 |
+| type | char | 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config (bench -> target) |
+| pairId | u16 | shared by a target box and its bench box (set with `pair N` on USB) |
+| seq | u16 | counts up per packet sent; an ack carries the seq it answers |
+
+## 'H' hit (target -> bench, 39 bytes): sent up to 3 times until acked (one at a time)
+| Field | Type | Notes |
+|---|---|---|
+| xMm, yMm | i16, i16 | where the bullet crossed the mic plane, mm from the frame centre; x right, y up, as the shooter sees the frame (= paper coordinates; the frame's roll is NOT taken out) |
+| flags | u8 | bits 0-3 mics that fired (bit 0 = mic 1); bit 4 bad fit (4 mics, misfit > 15 us); bit 5 solved on 3 mics; bit 6 frame lean used; bit 7 GPS time valid |
+| rmsTenthUs | u16 | leftover misfit, 0.1 us (0 with 3 mics) |
+| leanCdeg, rollCdeg | i16, i16 | frame tilt at the shot, 0.01 deg; lean + = top back, roll + = clockwise |
+| swayTenthDeg | u8 | lean range over the last 4 s, 0.1 deg |
+| dtQuarterUs[4] | u16 x 4 | each mic's arrival after the earliest, 0.25 us; 0xFFFF = didn't fire (raw data, so the bench/Range Book can re-solve) |
+| pulseUs | u16 | median comparator pulse, us (crack short; long = blast, ignored) |
+| utcSecOfDay | u32 | GPS: UTC second the bullet crossed the plane; 0xFFFFFFFF = no GPS |
+| usIntoSec | u32 | GPS: microseconds into that second |
+| batteryMv | u16 | |
+
+## 'S' status (target -> bench, 33 bytes): every 30 s and after a config; not acked
+batteryMv u16, leanCdeg i16, rollCdeg i16, swayTenthDeg u8, flags u8 (bit 0 tilt sensor found, bit 1 tilt zeroed,
+bit 2 GPS fix), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:
+comparator LOW at rest = trigger level too close), frameWMm u16, frameHMm u16, tempTenthC i16, speedFps u16,
+shots u16, uptimeS u32, chipTempC i8 (inside the box, not the air).
+
+## 'A' ack (bench -> target, 7 bytes)
+Header only; `seq` = the hit received. The target also acks a config with an 'A'.
+
+## 'C' config (bench -> target, 19 bytes): settings from Range Book; saved in flash
+| Field | Type | "Leave as is" value |
+|---|---|---|
+| frameWMm, frameHMm | u16, u16 | 0 (mic 1 to mic 2, mic 1 to mic 3, centre to centre) |
+| tempTenthC | i16 | -32768 |
+| speedFps | u16 | 0 (bullet speed AT THE TARGET: Range Book from BLIPR's speed and the BC) |
+| descentCdeg | i16 | -32768 (bullet's downward angle at the target, from Range Book's drop table) |
+| limitFt | u8 | 255 (ignore hits farther than this from the centre; 0 = no limit) |
+| command | u8 | 0 none; 1 = zero the tilt (the frame is plumb now); 2 = crack UP, 3 = crack DOWN (kept in flash; same wiring, the pots set above or below rest) |
+
+## What the bench box / Range Book does with it
+- Ack hits; drop repeats (same seq).
+- Keep a hit only if its GPS time is within a few ms of BLIPR's shot time plus the expected time of flight
+  (neighbours' bullets); without GPS, the arrival time of the LoRa packet (~50 ms late) is a rough check.
+- Apply the calibration-shot offset (and the frame roll, for sight corrections) before plotting.
+- Time of flight = GPS crossing time - shot time (bench mic, corrected for its distance from the muzzle).
