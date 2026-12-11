@@ -8,3 +8,4 @@ firmware/sim/*.o
 build/
 CLAUDE.md
 docs/backup/
+*.bak
