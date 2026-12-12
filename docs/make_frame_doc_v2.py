@@ -419,7 +419,8 @@ steps([("Top and bottom pipes: ", "the width minus 1 5/8 in (41 mm)."),
         "off length to raise or lower the whole frame (the mark stays the same)."),
        ("Mark: ", "the height minus 3 3/16 in (81 mm), measured down from the top end of the bare upright. The top "
         "of the T's sleeve goes on it."),
-       ("Feet legs: ", "always 10 in, four of them."),
+       ("Feet legs: ", "four of them, 10 in for this frame. A bigger, taller frame needs longer legs so it doesn't tip: "
+        "the 10 ft sticks column assumes 10 in, so allow for the extra."),
        ("Diagonals: ", "both the same when the frame is square."),
        ("10 ft sticks: ", "how many to buy, with all the pieces laid out end to end (1/8 in allowed per saw cut).")],
       style="List Bullet")
