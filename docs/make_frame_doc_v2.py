@@ -265,7 +265,7 @@ JOBS = [
          check=["Each mic shows in the middle of its cover's 4 mm sound hole", "All four plugs labeled 1 to 4",
                 "Each cable sealed where it enters its fitting"]),
     dict(title="Job 5: Mark the uprights", add="You do: one line on each upright, where the top of the T goes. Do it before anything is put together.",
-         pic=IMG / "frame_marking.png", w=3.0,
+         pic=IMG / "frame_drawing.png", w=4.6,   # same drawing as Range Book's PVC cut list (make_frame_drawing.py)
          steps=["Write TOP on one end of each upright: that end goes into the elbow. Measure from it.",
                 ("Measure 32 13/16 in (833 mm) down from the top end ", "of the bare pipe and draw a line right round "
                  "it. Both uprights."),
