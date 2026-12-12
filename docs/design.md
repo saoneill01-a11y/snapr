@@ -593,8 +593,10 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
 - Tape or hot-glue the coil along the top inside of each box, 2-3 cm from the battery and board, **horizontal and
   left-right across the range in both boxes** (parallel, broadside to each other; never pointing at the other box).
 - No metal in the path: the target box must not sit behind a steel deflector.
-- Dec 9 (real parts): the board has a second u.FL in the middle of its underside (Wi-Fi/Bluetooth): the flat
-  antenna goes on it in the bench box (Bluetooth to the phone), off in the target box. GPS cable (8-pin 1.25 mm) is
+- Dec 9 (real parts): the board has a second u.FL (Wi-Fi/Bluetooth) on its CE/FCC side, ~18 mm from the USB-C end; that
+  side faces UP in both boxes (photo Dec 11), so it's easy to reach. The board has no Bluetooth antenna of its own: the flat
+  antenna (~38 x 10 mm, ~39 mm of free lead) must go on it in the bench box (fits flat on the inside of the front wall,
+  left of the USB-C, above the battery: 38.7 mm between the corner block and the USB-C hole; Dec 11) (Bluetooth to the phone), off in the target box. GPS cable (8-pin 1.25 mm) is
   too short to reach the target box's top wall: lengthen ~10 cm. Antennas and GPS hot-glued (foam tape or plenty of
   glue in the target box, sun); dab of glue over each u.FL plug. Both build guides updated.
 - Heights: bench ~3 ft; target box low (raising it exposes it to hits). Fine at 100 yd; at 500+ yd ground loss may
