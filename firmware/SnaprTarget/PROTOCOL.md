@@ -44,6 +44,10 @@ Header only; `seq` = the hit received. The target also acks a config with an 'A'
 | limitFt | u8 | 255 (ignore hits farther than this from the centre; 0 = no limit) |
 | command | u8 | 0 none; 1 = zero the tilt (the frame is plumb now); 2 = crack UP, 3 = crack DOWN (kept in flash; same wiring, the pots set above or below rest) |
 
+Mic positions ('M', bench -> target, acked like a config; Dec 11): `on` u8 (1 = use these, 0 = back to the frame
+rectangle), then mic 1-4 x and y, i16 mm from the frame centre, x right and y up as seen from the bench. Kept in flash
+(key "m"). Status `flags` bit 3 = mic positions from a photo in use.
+
 ## What the bench box / Range Book does with it
 - Ack hits; drop repeats (same seq).
 - Keep a hit only if its GPS time is within a few ms of BLIPR's shot time plus the expected time of flight

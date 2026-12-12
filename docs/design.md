@@ -478,8 +478,19 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   Four reusable 75 mm caps, white face with a black AprilTag 36h11 (ids 1-4), 2-color matte print, socket 14.2 mm
   (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag centre = mic centre; big number on
   the back. Use: caps on, tape mic 1 to mic 2 (sets the scale: a letter-size sheet is too small a baseline for 6 ft),
-  one straight-on photo from 10-12 ft, the app finds the four tags and works out the positions, caps off.
-  Needs: firmware to take 4 (x, y) mic positions instead of W x H (the solver is general); the app's photo step.
+  one straight-on photo, as close as still fits all four caps, the app finds the four tags and works out the
+  positions, caps off.
+  **Built Dec 11 (not tried on a real photo yet):** firmware fw 0.3.0: bench `MICS x1 y1 ... x4 y4` (mm) / `MICS OFF`,
+  radio packet 'M', kept in the target's flash (key "m"), status `"mics":1`; the target solves with them instead of
+  W x H (simulator `--mics`: odd 6 ft layout, all hits within 0.03 in). Reader `tools/caps/snapr_caps.js` (no
+  libraries): finds the tags, reads ids 1-4, measures each edge to a fraction of a pixel, then one least-squares fit
+  of the target's plane from all 16 corners (a photo a few degrees off straight-on is fine) and scales by the tape.
+  It also says how sure it is (corners nudged by the fit's own noise, 24 times). Made-up 12 MP photos
+  (`make_test_photos.py`, `test_caps.js`): 6 ft target filling ~2/3 of the photo, 2-7 mm (0.1-0.3 in); 3 ft frame
+  close up, under 0.1 mm. Closer = better; the tape keeps the scale right. Range Book: Tools > SNAPR card "Mic
+  positions from a photo" (same reader inlined): tape box, photo, found caps drawn, X/Y table, mic-to-mic distances,
+  "Send to the target", "Use the frame rectangle"; the hit plot draws the photo positions (dashed); Send settings
+  leaves w/h out while photo positions are on; Simulate understands MICS.
   Optional reference sheet on the target face would also place the paper/bull relative to the mics.
 - **Steel targets:** the crack still reaches the mics. The shock that reaches a mic r from the bullet's path comes
   from a point r/sqrt(M^2-1) upstream, before the plate, and arrives ahead of the impact noise by

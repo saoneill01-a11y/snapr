@@ -23,12 +23,30 @@
 #include "radio.h"
 
 Settings settings;
+MicPos micPos;
 static Preferences prefs;
 
 void loadSettings() {
   prefs.begin("snapr", true);
   if (prefs.getBytesLength("s") == sizeof(Settings)) prefs.getBytes("s", &settings, sizeof(Settings));
+  if (prefs.getBytesLength("m") == sizeof(MicPos)) prefs.getBytes("m", &micPos, sizeof(MicPos));
   prefs.end();
+}
+
+void saveMicPos() {
+  prefs.begin("snapr", false);
+  prefs.putBytes("m", &micPos, sizeof(MicPos));
+  prefs.end();
+}
+
+void micPositions(double out[4][2]) {
+  if (micPos.on) {
+    for (int i = 0; i < 4; i++) { out[i][0] = micPos.xy[i][0] / 1000.0; out[i][1] = micPos.xy[i][1] / 1000.0; }
+    return;
+  }
+  double W = settings.frameW_mm / 1000.0, H = settings.frameH_mm / 1000.0;
+  const double r[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  for (int i = 0; i < 4; i++) { out[i][0] = r[i][0]; out[i][1] = r[i][1]; }
 }
 
 // crack UP/DOWN is kept under its own key, so the Settings layout (and the frame size already saved) stays as it is
@@ -147,8 +165,8 @@ static void handleEvent(const ShotTimes &st) {
   // a crack: solve where it passed
   Tilt tl = tiltAt(st.firstUs64);
   snapr::SolveInput in = {};
-  double W = settings.frameW_mm / 1000.0, H = settings.frameH_mm / 1000.0;
-  const double micXY[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  double micXY[4][2];
+  micPositions(micXY);
   for (int i = 0; i < 4; i++) {
     if (!(st.mask & (1 << i))) continue;
     in.mic[in.n][0] = micXY[i][0];
@@ -215,7 +233,7 @@ static void sendStatus() {
   s.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
   s.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
   s.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
-  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0);
+  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0) | (micPos.on ? 8 : 0);
   s.sats = g.sats;
   s.micDead = micDead;
   s.micRestLow = captureRestBad();
@@ -251,6 +269,17 @@ static void handlePacket(const uint8_t *buf, int len) {
     radioSend(&a, sizeof a);
     Serial.println("config received from the bench");
     sendStatus();
+  } else if (h->type == 'M' && len >= (int)sizeof(PktMics)) {
+    const PktMics *m = (const PktMics *)buf;
+    micPos.on = m->on != 0;
+    if (micPos.on)
+      for (int i = 0; i < 4; i++) { micPos.xy[i][0] = m->xyMm[i][0]; micPos.xy[i][1] = m->xyMm[i][1]; }
+    saveMicPos();
+    PktAck a;
+    header(a.h, 'A', h->seq);
+    radioSend(&a, sizeof a);
+    Serial.println(micPos.on ? "mic positions from a photo received from the bench" : "back to the frame rectangle (bench)");
+    sendStatus();
   }
 }
 
@@ -261,6 +290,10 @@ static void showSettings() {
   Serial.printf("pair %u | crack %s | frame %.1f x %.1f mm | temp %.1f C | speed %.0f fps | descent %.2f deg | limit %.0f ft\n",
                 settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
                 settings.descentDeg, settings.limitFt);
+  if (micPos.on)
+    Serial.printf("mics from a photo (mm from the centre, x right, y up): 1 (%.0f, %.0f)  2 (%.0f, %.0f)  3 (%.0f, %.0f)  4 (%.0f, %.0f); the frame size isn't used\n",
+                  micPos.xy[0][0], micPos.xy[0][1], micPos.xy[1][0], micPos.xy[1][1], micPos.xy[2][0], micPos.xy[2][1],
+                  micPos.xy[3][0], micPos.xy[3][1]);
   Serial.printf("tilt: %s%s, lean %.2f deg, roll %.2f deg, sway %.1f deg | GPS %s, %u sats | battery %u mV\n",
                 tiltPresent() ? "found" : "NOT FOUND", settings.tiltZeroed ? "" : " (not zeroed)", tl.leanDeg,
                 tl.rollDeg, tl.swayDeg, g.fix ? "fix" : "no fix", g.sats, batteryMv());
@@ -273,8 +306,8 @@ static void showSettings() {
 
 static void selfTest(float xIn, float yIn) {
   // made-up crack through (x, y): exact times, solved the same way as a real one
-  double W = settings.frameW_mm / 1000.0, H = settings.frameH_mm / 1000.0;
-  double mic[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  double mic[4][2];
+  micPositions(mic);
   double c = snapr::speedOfSound(settings.tempC), v = settings.speedFps * 0.3048, t[4];
   snapr::Vec3 d = snapr::bulletDirection(0, 0, 0);
   snapr::arrivalTimes(mic, 4, xIn * 0.0254, yIn * 0.0254, 0, c, v, d, t);
@@ -294,7 +327,18 @@ static void command(String s) {
     Serial.println("show | frame W H (mm, mic centre to centre) | temp C | speed FPS (at the target) | descent DEG");
     Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | test X Y (inches) | status");
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
+    Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the centre, x right, y up, from a photo) | mics off (back to the frame)");
   } else if (s == "show") showSettings();
+  else if (s == "mics off") { micPos.on = false; saveMicPos(); showSettings(); }
+  else if (s.startsWith("mics ")) {
+    float v[8];
+    if (sscanf(s.c_str(), "mics %f %f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 8) {
+      for (int i = 0; i < 4; i++) { micPos.xy[i][0] = v[2 * i]; micPos.xy[i][1] = v[2 * i + 1]; }
+      micPos.on = true;
+      saveMicPos();
+      showSettings();
+    } else Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (8 numbers, mm), or mics off");
+  }
   else if (sscanf(s.c_str(), "frame %f %f", &a, &b) == 2) { settings.frameW_mm = a; settings.frameH_mm = b; saveSettings(); showSettings(); }
   else if (sscanf(s.c_str(), "temp %f", &a) == 1) { settings.tempC = a; saveSettings(); showSettings(); }
   else if (sscanf(s.c_str(), "speed %f", &a) == 1) { settings.speedFps = a; saveSettings(); showSettings(); }

@@ -53,5 +53,14 @@ struct Settings {
 };
 
 extern Settings settings;
+
+// mic positions from a photo, kept under their own flash key (the Settings layout stays as it is)
+struct MicPos {
+  bool on = false;              // false: the mics are the corners of the frame rectangle (W x H)
+  float xy[4][2] = {};          // mm, x right, y up from the frame centre, as seen from the bench
+};
+extern MicPos micPos;
+void micPositions(double out[4][2]);   // metres, mic 1-4 (photo, or the rectangle)
+void saveMicPos();
 void loadSettings();
 void saveSettings();

@@ -21,6 +21,7 @@ the bench, plus BLIPR's muzzle velocity, it also gets the time of flight, the di
 | `firmware/SnaprTarget/` | Target box program (Heltec WiFi LoRa 32 V4): times the mics, works out the hit, sends it by LoRa |
 | `firmware/SnaprBench/` | Shooting bench box program: receives hits, Bluetooth to Range Book (`PROTOCOL.md`) |
 | `firmware/sim/` | Runs both programs together on a computer with simulated shots |
+| `tools/caps/` | Reads the marker caps in a photo to measure mic positions (also in Range Book), with made-up test photos |
 | `docs/make_*_v2.py`, `docs/*_pictures*.py` | Scripts that draw the pictures and write the guides |
 
 Related: [BLIPR](https://github.com/saoneill01-a11y/rangebook-blipr) (radar chronograph) and

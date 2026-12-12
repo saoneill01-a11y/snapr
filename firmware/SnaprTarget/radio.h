@@ -8,7 +8,7 @@ static const uint8_t PKT_VERSION = 1;
 #pragma pack(push, 1)
 struct PktHeader {
   uint8_t magic, version;
-  char type;            // 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config (bench -> target)
+  char type;            // 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config, 'M' mic positions (bench -> target)
   uint16_t pairId;
   uint16_t seq;
 };
@@ -30,7 +30,7 @@ struct PktStatus {
   uint16_t batteryMv;
   int16_t leanCdeg, rollCdeg;
   uint8_t swayTenthDeg;
-  uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix
+  uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix, bit3 mic positions from a photo
   uint8_t sats;
   uint8_t micDead;      // bits 0-3: mic missed the last 3 shots the others heard
   uint8_t micRestLow;   // bits 0-3: comparator LOW at rest (trigger level too close to rest)
@@ -52,6 +52,12 @@ struct PktConfig {
   int16_t descentCdeg;          // -32768 = leave as is
   uint8_t limitFt;              // 255 = leave as is
   uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN
+};
+// mic positions measured from a photo (Range Book's marker caps, Dec 11); acked like a config
+struct PktMics {
+  PktHeader h;
+  uint8_t on;                   // 1 use these positions; 0 back to the rectangle (frame W x H)
+  int16_t xyMm[4][2];           // mic 1-4: x right, y up from the frame centre, as seen from the bench, mm
 };
 #pragma pack(pop)
 

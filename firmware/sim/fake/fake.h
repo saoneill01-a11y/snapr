@@ -57,6 +57,7 @@ class String {
     s_ = s_.substr(a, s_.find_last_not_of(" \t\r\n") - a + 1);
   }
   bool operator==(const char *o) const { return s_ == o; }
+  bool startsWith(const char *p) const { return s_.rfind(p, 0) == 0; }
   bool operator!=(const char *o) const { return s_ != o; }
   String &operator+=(char c) { s_ += c; return *this; }
   String &operator+=(const char *o) { s_ += o; return *this; }

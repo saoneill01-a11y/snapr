@@ -45,6 +45,7 @@ struct Opts {
   double loss = 0;
   int startSec = 86400 - 60;     // UTC second of day at the start (default: crosses midnight mid-run)
   bool verbose = false;
+  bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
 } O;
 
@@ -60,6 +61,7 @@ static void usage() {
          "  --loss P       chance each radio packet is lost, 0-1 (default 0)\n"
          "  --no-shared-pin  the S3 refuses a 2nd capture channel on mic 3's pin\n"
          "  --no-tilt      no tilt sensor fitted\n"
+         "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
          "  -v             print everything both boards print, every packet and every Bluetooth message\n");
 }
@@ -123,11 +125,20 @@ static void pulse(sim::Board *b, int pin, double tNs, double widthUs) {
   sim::at((int64_t)up, b, [b, pin, up, off] { sim::pinEdge(b, pin, off, up); });
 }
 
+// where the mics really are, metres: the frame rectangle, or with --mics an odd quad on a ~6 ft target
+static const double ODD_MM[4][2] = {{-890, 905}, {915, 880}, {-905, -920}, {870, -895}};
+static void micLayout(double m[4][2]) {
+  const double W = O.frameMm / 1000, H = O.frameHMm / 1000;
+  const double r[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  for (int i = 0; i < 4; i++)
+    for (int k = 0; k < 2; k++) m[i][k] = O.mics ? ODD_MM[i][k] / 1000 : r[i][k];
+}
+
 static void scheduleShot(Shot &s, sim::Board *T, sim::Board *B) {
   const double c = soundSpeed(O.tempC), V = O.speedFps * FT, R = O.rangeYd * YD;
   const double tof = R / ((O.muzzleFps + O.speedFps) / 2 * FT);
-  const double W = O.frameMm / 1000, H = O.frameHMm / 1000;
-  const double mic[4][2] = {{-W / 2, H / 2}, {W / 2, H / 2}, {-W / 2, -H / 2}, {W / 2, -H / 2}};
+  double mic[4][2];
+  micLayout(mic);
   s.crossNs = s.fireNs + tof * 1e9;
   s.benchNs = s.fireNs + O.benchMicM / c * 1e9;
   const double cmpNs = 3000;   // the LM339's delay, the same on both boxes (it cancels out of the time of flight)
@@ -182,6 +193,7 @@ int main(int argc, char **argv) {
     else if (a == "--no-shared-pin") sim::noSharedPin = true;
     else if (a == "--no-tilt") sim::tiltFitted = false;
     else if (a == "--down") O.down = true;
+    else if (a == "--mics") O.mics = true;
     else if (a == "-v") O.verbose = true;
     else { usage(); return a == "--help" || a == "-h" ? 0 : 2; }
   }
@@ -228,6 +240,12 @@ int main(int argc, char **argv) {
     sim::phoneWrite(CMD, c);
   });
   if (O.down) sim::at(9 * S, &B, [] { sim::phoneWrite(CMD, "CRACK DOWN"); });
+  if (O.mics) sim::at(10 * S, &B, [] {   // positions from the photo, whole mm, as Range Book sends them
+    char c[160];
+    snprintf(c, sizeof c, "MICS %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f", ODD_MM[0][0], ODD_MM[0][1], ODD_MM[1][0],
+             ODD_MM[1][1], ODD_MM[2][0], ODD_MM[2][1], ODD_MM[3][0], ODD_MM[3][1]);
+    sim::phoneWrite(CMD, c);
+  });
   sim::at(7 * S, &B, [] { sim::phoneWrite(CMD, "ZERO"); });                // frame is plumb now
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
@@ -315,6 +333,9 @@ int main(int argc, char **argv) {
     num(ts, "w", w); num(ts, "h", h); num(ts, "spd", spd); num(ts, "dead", dead);
     if (lround(w) != lround(O.frameMm) || lround(h) != lround(O.frameHMm) || lround(spd) != lround(O.speedFps))
       fail("target settings not as sent: w %.0f h %.0f speed %.0f", w, h, spd);
+    double mics = -1;
+    num(ts, "mics", mics);
+    if (lround(mics) != (O.mics ? 1 : 0)) fail("target status says mics %.0f, expected %d", mics, O.mics ? 1 : 0);
     printf("target status on the phone: %s\n", ts.c_str());
   }
   if (resent != (int)hits.size()) fail("SYNC 0 resent %d hits, expected %zu", resent, hits.size());

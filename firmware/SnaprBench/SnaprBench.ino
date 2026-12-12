@@ -23,7 +23,7 @@
 #include "gps.h"
 #include "radio.h"
 
-static const char *FW = "0.2.0";
+static const char *FW = "0.3.0";
 static const char *DEVICE_NAME = "RB SNAPR";
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
 #define HIT_UUID    "bac90002-31a3-4253-8e7f-46e05b0e1f96"
@@ -191,6 +191,9 @@ static float tgtRssi = 0;
 
 // ---------------------------------------------------------------- settings to the target (resent until acked)
 static PktConfig cfgOut;
+static uint8_t cfgBuf[48];     // the packet being resent until acked: a config ('C') or mic positions ('M')
+static size_t cfgLen = 0;
+static_assert(sizeof(PktConfig) <= sizeof(cfgBuf) && sizeof(PktMics) <= sizeof(cfgBuf), "cfgBuf too small");
 static bool cfgPending = false;
 static uint8_t cfgTries = 0;
 static uint32_t cfgDueMs = 0;
@@ -203,13 +206,16 @@ static void cfgBlank(PktConfig &c) {
   c.limitFt = 255;
 }
 
-static void cfgSend() {
-  header(cfgOut.h, 'C', ++cfgSeq);
-  radioSend(&cfgOut, sizeof cfgOut);
+static void cfgSendPkt(PktHeader *hdr, size_t len, char type) {
+  header(*hdr, type, ++cfgSeq);
+  memcpy(cfgBuf, hdr, len);
+  cfgLen = len;
+  radioSend(cfgBuf, cfgLen);
   cfgPending = true;
   cfgTries = 1;
   cfgDueMs = millis() + 800;
 }
+static void cfgSend() { cfgSendPkt(&cfgOut.h, sizeof cfgOut, 'C'); }
 
 static void cfgResend() {
   if (!cfgPending || (int32_t)(millis() - cfgDueMs) < 0) return;
@@ -219,7 +225,7 @@ static void cfgResend() {
     notifyText(chStatus, "{\"cfg\":\"no answer\"}");
     return;
   }
-  radioSend(&cfgOut, sizeof cfgOut);
+  radioSend(cfgBuf, cfgLen);
   cfgTries++;
   cfgDueMs = millis() + 800 + random(400);
 }
@@ -237,11 +243,11 @@ static void pushStatus() {
     k += snprintf(j + k, sizeof j - k,
                   ",\"t\":{\"age\":%lu,\"rssi\":%.0f,\"bat\":%u,\"ln\":%.2f,\"rl\":%.2f,\"sw\":%.1f,\"tilt\":%u,"
                   "\"gps\":%d,\"sat\":%u,\"dead\":%u,\"low\":%u,\"w\":%u,\"h\":%u,\"temp\":%.1f,\"spd\":%u,"
-                  "\"shots\":%u,\"up\":%lu}",
+                  "\"shots\":%u,\"up\":%lu,\"mics\":%d}",
                   (unsigned long)((millis() - tgtAtMs) / 1000), tgtRssi, tgt.batteryMv, tgt.leanCdeg / 100.0f,
                   tgt.rollCdeg / 100.0f, tgt.swayTenthDeg / 10.0f, tgt.flags & 3, (tgt.flags & 4) ? 1 : 0, tgt.sats,
                   tgt.micDead, tgt.micRestLow, tgt.frameWMm, tgt.frameHMm, tgt.tempTenthC / 10.0f, tgt.speedFps,
-                  tgt.shots, (unsigned long)tgt.uptimeS);
+                  tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0);
   }
   snprintf(j + k, sizeof j - k, "}");
   notifyText(chStatus, j);
@@ -290,6 +296,7 @@ static void handleCommand(char *s) {
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
     Serial.println("ZERO (frame is plumb now) | PAIR n | STATUS | SYNC n | TEST");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
+    Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the centre, x right, y up; from a photo) | MICS OFF (back to w x h)");
   } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO")) {
     cfgBlank(cfgOut);
     if (!strcmp(word, "ZERO")) cfgOut.command = 1;
@@ -309,6 +316,21 @@ static void handleCommand(char *s) {
     }
     cfgSend();
     Serial.println("settings sent to the target");
+  } else if (!strcmp(word, "MICS")) {
+    PktMics m;
+    memset(&m, 0, sizeof m);
+    float v[8];
+    char off[8] = "";
+    if (sscanf(rest, " %7s", off) == 1 && (!strcmp(off, "OFF") || !strcmp(off, "off"))) m.on = 0;
+    else if (sscanf(rest, " %f %f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 8) {
+      bool okRange = true;
+      for (int i = 0; i < 8; i++) okRange = okRange && fabsf(v[i]) < 30000;
+      if (!okRange) { Serial.println("MICS: each number in mm, under 30 m"); return; }
+      m.on = 1;
+      for (int i = 0; i < 4; i++) { m.xyMm[i][0] = (int16_t)lroundf(v[2 * i]); m.xyMm[i][1] = (int16_t)lroundf(v[2 * i + 1]); }
+    } else { Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm), or MICS OFF"); return; }
+    cfgSendPkt(&m.h, sizeof m, 'M');
+    Serial.println(m.on ? "mic positions sent to the target" : "target told to use the frame rectangle");
   } else if (!strcmp(word, "CRACK")) {
     char dir[8] = "";
     sscanf(rest, " %7s", dir);
