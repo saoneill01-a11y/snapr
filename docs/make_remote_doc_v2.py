@@ -354,7 +354,7 @@ JOBS = [
          rows=[(1, "The four S (sleeve) lugs", "one wire, lug to lug, then to the GND rail", BLACK, ""),
                (2, "The four R (ring) lugs", "one wire, lug to lug, then to the bottom end of the 3V3 rail's left leg",
                 ORANGE, "")],
-         steps=[("Find the lugs: ", "each jack has three solder lugs: tip (T), ring (R) and sleeve (S). Which is "
+         steps=[("Find the lugs: ", "each jack has three solder lugs: tip (T) (2), ring (R) (3) and sleeve (S) (1). Which is "
                                     "which depends on the jack. Push a spare aux cable's plug into the jack, meter on "
                                     "beep, one probe on the plug's tip, and touch each lug: the one that beeps is T. "
                                     "Same for the ring (middle band) and the sleeve."),

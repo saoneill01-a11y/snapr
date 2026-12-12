@@ -12,7 +12,7 @@ flip = lid.copy(); flip[..., 0] = 117 - flip[..., 0]; flip[..., 2] = 71 - flip[.
 B, L, G, W = (91, 107, 122), (154, 169, 184), (40, 40, 40), (245, 240, 225)
 C = (58.5, 46.5, 16)
 views = [
- ("1. Closed: SNAPR and the mic jack numbers inlaid in a second color", [(bx, B), (gk, G), (lid, L), (lt, W)], (0.25, 0.2, 1.0), (0, 1, 0), 4.0, (58.5, 46.5, 18)),
+ ("1. Closed: SNAPR and jack numbers inlaid; antenna socket hole in the right wall", [(bx, B), (gk, G), (lid, L), (lt, W)], (0.75, 0.25, 1.0), (0, 1, 0), 4.0, (58.5, 46.5, 18)),
  ("2. Exploded: box, black TPU gasket, lid", [(bx, B), (gk + np.array([0, 0, 18]), G), (lid + np.array([0, 0, 40]), L), (lt + np.array([0, 0, 40]), W)], (0.6, 0.5, 1.0), (0, 1, 0), 3.0, (58.5, 46.5, 40)),
  ("3. Inside: wider board posts, rounded corner blocks", [(bx, B)], (0.15, -0.35, 1.0), (0, 1, 0), 4.0, (58.5, 46.5, 15)),
  ("4. Bottom: raised jack numbers; black TPU plug in the USB-C hole", [(bx, B), (gk, G), (lid, L), (lt, W), (pl, G)], (0.25, -1.0, 0.1), (0, 0, 1), 6.5, (60, 0, 18)),
