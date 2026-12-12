@@ -311,6 +311,8 @@ JOBS = [
                 "sides, lock nut on the saddle side.",
                 "Bracket's curved saddle against the BACK of the right-hand upright, just below the bottom T, box "
                 "behind it, jacks pointing down.",
+                "Antenna (on the box's right wall): fold it straight DOWN along the box's side, out of the way of "
+                "bullets. Straight up works too; never sideways.",
                 "A zip tie through each of the three slots and round the pipe. Pull them tight; snip the tails.",
                 "Run each cable along the back of the pipes to the box, a zip tie every foot or so, a little slack "
                 "at each fitting. Mic 1's cable first (the longest way). Coil the extra behind the box.",

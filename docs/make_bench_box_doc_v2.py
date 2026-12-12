@@ -228,9 +228,11 @@ doc.add_page_break()
 # ---------------------------------------------------------------- 1 parts
 doc.add_heading("1. Check you have everything", 1)
 doc.add_heading("Electronics", 2)
-checkbox_list(["Heltec WiFi LoRa 32 V4 with its GPS module and GPS cable, the coiled LoRa antenna, the flat "
-               "Wi-Fi/Bluetooth antenna, and the short battery lead it comes with. Leave its loose pin strips in "
+checkbox_list(["Heltec WiFi LoRa 32 V4 with its GPS module and GPS cable, the flat Wi-Fi/Bluetooth antenna, and "
+               "the short battery lead it comes with (its coiled antenna isn't used). Leave its loose pin strips in "
                "the bag: wires solder straight into its holes",
+               "1 915 MHz antenna (7.7 in, black, with a fold-over hinge and an SMA plug) and 1 of its 6 in "
+               "pigtails (tiny gold u.FL plug on one end, gold threaded SMA socket with a nut and washers on the other)",
                "1 MAX4466 mic board (purple, from the 10-pack) and 1 foam mic cover (you cut a disc from it)",
                "1 LM339 chip and 1 DIP14 socket",
                "1 blue 10k trim pot (multi-turn, 3296W, marked 103)",
@@ -250,7 +252,7 @@ doc.add_heading("Tools", 2)
 checkbox_list(["Soldering iron with a stand and a damp sponge, and solder; safety glasses",
                "Wire strippers and flush cutters", "Desoldering braid (copper wick, for fixing mistakes)",
                "Lighter or heat gun (for the heat shrink), hot glue gun",
-               "Multimeter (volts and continuity beep)", "Small flat screwdriver (trim pot), small Phillips "
+               "Multimeter (volts and continuity beep)", "8 mm (5/16 in) wrench for the antenna socket's nut", "Small flat screwdriver (trim pot), small Phillips "
                "screwdriver (M2 and M3 screws)", "Drill with a 2 mm bit, a utility knife and a ruler (perfboard)",
                "A USB-C data cable (some cables only charge) and the Mac (for the program)"])
 doc.add_page_break()
@@ -414,11 +416,12 @@ doc.add_page_break()
 # ---------------------------------------------------------------- 3 check
 doc.add_heading("3. Check before you put power on", 1)
 para("Button off (light out), chip out of its socket, Heltec battery lead unplugged.")
-checkbox_list(["LoRa antenna (the coil) clicked onto the Heltec's LoRa socket: the tiny round gold socket on the "
-               "front, at the end away from the USB-C. Press straight down until it clicks (a LoRa board can damage "
-               "itself sending without one)",
+checkbox_list(["LoRa antenna on: the pigtail's tiny plug clicked onto the Heltec's LoRa socket (on the side with the "
+               "USB-C and the two buttons, at the far end from the USB-C), and the antenna screwed onto the "
+               "pigtail's gold socket. Press the tiny plug straight down until it clicks (a LoRa board can damage "
+               "itself sending without its antenna)",
                "GPS module plugged into the Heltec's GPS socket with its cable",
-               "Flat antenna clicked onto the second small socket (middle of the Heltec's underside)",
+               "Flat antenna clicked onto the other small socket: in the middle of the side with the CE and FCC marks",
                "Meter on beep (touch the probes together first: it beeps). A short chirp that stops is OK; a steady "
                "beep means connected",
                "BAT+ rail to GND rail does NOT beep",
@@ -494,8 +497,12 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
        "hole, rest the iron's tip in it and let it sink in straight under its own weight, with no force, until it's "
        "flush with the top. Let it cool a minute. Do all four.",
        "Small perfboard: screw it onto its posts (back right) with M2 x 6 screws.",
-       "Heltec: feed the flat antenna's cable out from underneath first, then the Heltec on its four posts, USB-C "
-       "end in the front-wall slot, M2 x 6 screws.",
+       ("Antenna socket: ", "from inside, push the pigtail's gold threaded socket out through the small hole in "
+        "the back wall (behind where the Heltec goes). Inside: the toothed washer goes on first, behind the wall. "
+        "Outside: the flat washer, then the nut. Snug it with an 8 mm (5/16 in) wrench while you hold the socket still."),
+       "Heltec: first click the pigtail's tiny plug onto its LoRa socket (underneath when it's in the box, at the "
+       "end away from the USB-C): you can't reach it once the board is screwed down. Then the Heltec on its four "
+       "posts, the side with the CE and FCC marks facing up, USB-C end in the front-wall slot, M2 x 6 screws.",
        "LiPo: double-sided tape, flat on the floor on the left, about 4 mm from the left wall so the button's nut "
        "clears it.",
        "Mic: cut a disc about 10 mm wide and 3 mm thick from the foam mic cover. Put it against the inside of the "
@@ -505,13 +512,15 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
         "(through the lid). Stick it on with double-sided foam tape on the back of its green board. The cable it "
         "comes with is long enough here; leave a loop so the lid can lift off. Glue it by "
         "the edges or the back of its green board; keep glue off the tan patch."),
-       ("LoRa antenna: ", "the coil, on the Heltec's LoRa socket (at the end away from the USB-C). Lay it flat "
-        "along the inside of the back wall, running left-right, the same way as in the target box, as far from "
-        "the battery and the board as the box allows. A dab of hot glue at each end; don't stretch or squash the coil."),
-       ("Flat antenna: ", "plug it into the second small socket, in the middle of the Heltec's underside: it "
-        "carries Bluetooth to your phone. Peel its sticky back and stick it flat on the inside of a side wall, "
-        "away from the battery."),
-       "A small dab of hot glue over each tiny gold antenna plug where it clicks onto the Heltec, so it can't pop "
+       ("Antenna: ", "screw it onto the socket on the back wall, finger tight, and fold its hinge so it stands "
+        "straight up. Take it off for carrying."),
+       ("Flat antenna: ", "plug it into the small socket in the middle of the Heltec's top (the side with the CE "
+        "and FCC marks): it carries Bluetooth to your phone, and the board has no Bluetooth antenna of its own. "
+        "Peel its sticky back and stick it flat on the inside of the front wall, left of the USB-C, above the "
+        "battery, as high as it goes without the lid's rib touching it. It's a tight fit: 38 mm of wall for a 38 mm "
+        "antenna."),
+       ("Coiled antenna: ", "not used; the 915 MHz antenna replaces it."),
+       "A small dab of hot glue over each tiny gold plug where it clicks onto the Heltec, so it can't pop "
        "off. It peels off later if you need it out.",
        "Tuck the wires in so nothing is pinched. Gasket on the rim, lid on, four M3 x 10 screws, snug.",
        "Feet: press the four TPU feet into the round pockets in the bottom corners. They hold by squeeze, no glue."])
@@ -529,7 +538,9 @@ para("Real hits need a supersonic bullet through the frame, so the first true te
 
 # ---------------------------------------------------------------- 9 at the range
 doc.add_heading("9. At the range", 1)
-steps([("Where: ", "on the bench beside BLIPR, mic hole toward the muzzle, about the same spot every time."),
+steps([("Where: ", "on the bench beside BLIPR, about the same spot every time, the USB-C and mic end toward you "
+                  "so the lid reads the right way up; the antenna at the back, standing straight up. The mic "
+                  "hears the shot fine through the box."),
        ("Measure ", "from the muzzle to the mic hole, in feet. Range Book will ask for that distance, to correct the shot "
                     "time for BC (sound takes about 1 ms per foot)."),
        ("GPS: ", "it needs a view of the sky. Under a metal roof it may not get a fix. Hits still work without it; "
@@ -540,7 +551,8 @@ table([["What happens", "Check"],
        ["Light never comes on", "LiPo charged? Button wires on C and NO; light on + and âˆ’"],
        ["3V3 rail reads 0 V, or the Mac can't find the board", "Battery lead plugged into BAT (not solar), red to "
         "BAT+, black to GND; try another USB-C cable"],
-       ["No \"target status\"", "Both antennas on; both boxes on the same pair number; target box switched on"],
+       ["No \"target status\"", "Both antennas on and standing up (or down), not sideways; both boxes on the same "
+        "pair number; target box switched on"],
        ["Never hears the shot", "Level too far from rest: set pin 5 to 0.05 V above rest; mic OUT to pin 4"],
        ["Fires all the time", "Level too close to rest: set pin 5 to 0.15 to 0.20 V above rest; pins 6 to 11 "
         "grounded"],
@@ -552,7 +564,7 @@ add_basics(doc, para, steps, tip, warn, table, battery="lipo")
 add_glossary(doc, table, ["Perfboard", "Pad", "Pin / leg", "Rail", "Join", "Solder bridge", "Flux",
                           "Continuity (beep) mode", "GND", "3V3", "BAT+", "Polarity", "Comparator (LM339)",
                           "Socket (DIP14)", "Notch / pin 1", "Trim pot", "Middle leg", "10k", "Capacitor (104)",
-                          "LiPo", "Latching button", "C / NO / NC", "u.FL", "LoRa", "GPS", "Heat shrink",
+                          "LiPo", "Latching button", "C / NO / NC", "u.FL", "SMA", "Pigtail", "LoRa", "GPS", "Heat shrink",
                           "Heat-set insert", "Flush cutters", "Solid hookup wire", "Header pins", "Gain",
                           "Serial monitor", "Port", "PRG / RST", "dBm", "TPU / PETG / PLA / ASA"])
 fix_page_breaks(doc)

@@ -64,7 +64,8 @@ def add_basics(doc, para, steps, tip, warn, table, battery="18650"):
            "straight down with a fingernail until it clicks. Take it off by lifting straight up at the plug, never by "
            "pulling the cable.",
            "Battery plugs only go in one way. Push and pull them by the plastic plug, never by the wires.",
-           "Never switch on the radio board without its LoRa antenna plugged in: it can damage the radio."])
+           "Never switch on the radio board without its LoRa antenna plugged in (the antenna screwed onto its "
+           "pigtail, the pigtail clicked onto the board): sending without one can damage the radio."])
 
 
 GLOSSARY = {
@@ -96,6 +97,9 @@ GLOSSARY = {
     "Latching button": "Push once and it stays in (on). Push again and it pops out (off).",
     "C / NO / NC": "The button's tabs: common, normally open, normally closed. We use C and NO; leave NC empty.",
     "u.FL": "A tiny gold press-on antenna plug.",
+    "SMA": "A screw-on antenna connector, about 6 mm across. The antenna's plug screws onto the socket in the box wall.",
+    "Pigtail": "A short thin cable with a tiny u.FL plug on one end (onto the Heltec) and an SMA socket on the "
+               "other (through the box wall).",
     "LoRa": "The long-range radio on the Heltec board. It sends the hits from the target to the bench.",
     "Heat shrink": "Plastic tube that shrinks tight over a joint when you warm it.",
     "Heat-set insert": "A small brass threaded sleeve you melt into a printed hole with the iron, so a screw can "

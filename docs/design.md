@@ -602,6 +602,12 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
     corner block, ~2 mm from the power button's body; checked clear inside (x 103-114.5). The hinged antenna folds up
     or down along the box's side, so edge-on it hides behind the box if the right wall faces downrange. (First idea,
     top wall x 45, dropped.)
+- **Guides updated Dec 11** for the 915 MHz antennas (target box, shooting bench box, frame): parts and tools (8 mm
+  wrench), the check-before-power line (pigtail on the LoRa socket, antenna screwed on), the socket through the wall
+  (toothed washer inside, flat washer + nut outside), pigtail plugged in BEFORE the Heltec is screwed down, the Heltec
+  CE/FCC side facing the lid (as Sean built it), the flat Bluetooth antenna on the bench box's front wall, antennas
+  folded straight up (bench) / down (target, on the frame), bench box placed USB-C/mic end toward the shooter; SMA and
+  Pigtail in the word lists. Coils no longer used. Old scripts and guides in docs/backup/2026-12-11/.
 - Bench lid (Sean Dec 11): the lid fits either way round; its rib clears the power button nut, the rib gap ("Lid rib
   left 2") wasn't needed.
 - The Heltec kit comes with a coiled spring LoRa antenna and a flat Wi-Fi/Bluetooth antenna, both on tiny u.FL
