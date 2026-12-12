@@ -514,6 +514,12 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   5 ft; smaller frames worse); shots off the screen: orange arrow at the edge with the distance from the aim point.
   The group summary counts only shots on the paper ("N off the paper, not counted"). Mockup
   `docs/img/mock_plot_misses.png`.
+- **Shooting screen (Dec 11, Sean; Range Book dev):** "Open the shooting screen" on the SNAPR page opens a full screen
+  laid out like Live target: the hits plot where the camera picture goes (printed target drawn where the photo found
+  it), the strip under it (shots, group size in in + MOA/MIL, mean radius, center from aim), and a side panel (aim
+  points on a small copy of the paper, shots per aim point, distance, switches for shot numbers and velocities, the
+  velocity list with avg/SD/ES). Holes: ring with the shot's order on that aim point inside, velocity on a tag beside
+  it. Velocities come from a BLIPR connected on that screen: each hit takes the BLIPR shot heard up to 6 s before it.
   Optional reference sheet on the target face would also place the paper/bull relative to the mics.
 - **Steel targets:** the crack still reaches the mics. The shock that reaches a mic r from the bullet's path comes
   from a point r/sqrt(M^2-1) upstream, before the plate, and arrives ahead of the impact noise by
