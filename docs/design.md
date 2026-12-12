@@ -491,6 +491,21 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   positions from a photo" (same reader inlined): tape box, photo, found caps drawn, X/Y table, mic-to-mic distances,
   "Send to the target", "Use the frame rectangle"; the hit plot draws the photo positions (dashed); Send settings
   leaves w/h out while photo positions are on; Simulate understands MICS.
+- **Paper target in the caps photo, and long-range targets (Dec 11, Sean; built, not tried on a real photo):** the
+  same photo also finds a printed Range Book target between the caps (Range Book's own corner-square finder, run on
+  the part of the photo inside the caps with the caps painted over), and turns its aim points into mm from the mics'
+  middle (the caps' plane, so a photo a little off straight-on is fine). "Use this paper target only" keeps just the
+  aim points (PVC frame: mics already exact); "Send to the target" keeps both. Multi-aim pages: pick the aim point
+  you shoot at above the hits; each hit keeps the one picked when it came in. Hit log column "From aim" (e.g. 1.87 in
+  left, 0.92 in high), a summary line (group middle and last hit from the aim point), the paper and its aim points
+  on the plot, CSV columns. Made-up photos: aim points within 0.4-1.4 mm (frame and 6 ft target).
+  New Range Book printable targets "Long range: big diamond" (mockup `docs/img/mock_lr_target.png`, OK'd Dec 11 for
+  24 x 36, Sean also wanted Letter, 11 x 17 and two Letter pages): black diamond, orange inside, white square with
+  the normal RB aim point; on the 24 x 36 poster (new Range Book paper size) also four black bars. They use Range
+  Book's corner squares, not the mockup's tags 5-8, so Live target reads them too; a small black square on the right
+  side marks a long-range page. Poster corner squares 3 in from the edges so the caps on the frame's corners don't
+  cover them; its side bars sit halfway down each side, where no other RB page is dark, which tells it from a Letter
+  page. Range Book 2.55.76 (dev).
   Optional reference sheet on the target face would also place the paper/bull relative to the mics.
 - **Steel targets:** the crack still reaches the mics. The shock that reaches a mic r from the bullet's path comes
   from a point r/sqrt(M^2-1) upstream, before the plate, and arrives ahead of the impact noise by

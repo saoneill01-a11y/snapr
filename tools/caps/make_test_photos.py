@@ -3,7 +3,9 @@
 Each photo: a ~6 ft target face (grey, uneven light, grain), caps 1-4 at known spots (each turned a little), seen by a
 phone camera from 4-8 ft (the target filling most of the photo), a few degrees off straight-on, slightly blurred. Writes test_N.gray (raw 8-bit) and
 test_N.json (size, true positions in mm from the mics' middle, x right y up; tape mic 1 to mic 2) to the folder given.
-Run: ~/Library/Caches/blipr-venv/bin/python make_test_photos.py OUTDIR
+Photos 5-7 also have a printed Range Book target on the frame (page pictures made from Range Book's PDFs at 100 px per
+inch, named LAYOUT_hi.png in PAPERDIR) and the true aim points (mm, as the mics) in their .json.
+Run: ~/Library/Caches/blipr-venv/bin/python make_test_photos.py OUTDIR [PAPERDIR TARGETS_JSON]
 """
 import json, math, sys
 from pathlib import Path
@@ -21,7 +23,42 @@ CASES = [
     dict(mics=[(-890, 905), (915, 880), (-905, -920), (870, -895)], turn=[12, -20, 35, 90], cam=(2800, 10, 8, -4), blur=1.5, noise=5),
     dict(mics=[(-457, 457), (457, 457), (-457, -457), (457, -457)], turn=[0, 0, 0, 0], cam=(1200, 3, 2, 0), blur=1.0, noise=3),
     dict(mics=[(-700, 820), (760, 760), (-820, -690), (690, -780)], turn=[5, 170, -8, 45], cam=(2300, -6, 12, 2), blur=2.0, noise=6),
+    # Sean's PVC frame (610 x 914) with the 24 x 36 long-range poster; with a Letter 5-aim target a bit off centre; a 6 ft
+    # odd target with the 11 x 17 long-range target
+    dict(mics=[(-305, 457), (305, 457), (-305, -457), (305, -457)], turn=[0, 0, 0, 0], cam=(1900, 3, -4, 1), blur=1.0, noise=3,
+         paper=("lrp", (24, 36), (0, 0), 0)),
+    dict(mics=[(-305, 457), (305, 457), (-305, -457), (305, -457)], turn=[0, 10, 0, -5], cam=(1700, -5, 6, 0), blur=1.2, noise=4,
+         paper=("rb5", (8.5, 11), (40, -60), 2)),
+    dict(mics=[(-890, 905), (915, 880), (-905, -920), (870, -895)], turn=[0, 0, 0, 0], cam=(2600, 4, -3, 1), blur=1.0, noise=3,
+         paper=("lrt", (11, 17), (-30, 50), -1.5)),
 ]
+PAPERS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+TARGETS = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else None
+
+
+def paper_true(case):
+    """the paper's aim points in plane mm (x right, y up)"""
+    lid, (pw, ph), (cx, cy), turn = case["paper"]
+    L = [x for x in TARGETS["layouts"] if x["id"] == lid][0]
+    a = math.radians(turn)
+    out = []
+    for q in L["aims"]:
+        dx, dy = (q["x"] - pw / 2) * 25.4, -(q["y"] - ph / 2) * 25.4
+        out.append((cx + dx * math.cos(a) - dy * math.sin(a), cy + dx * math.sin(a) + dy * math.cos(a)))
+    return out
+
+
+def add_paper(img, case):
+    lid, (pw, ph), (cx, cy), turn = case["paper"]
+    pg = cv2.imread(str(PAPERS / f"{lid}_hi.png"), cv2.IMREAD_GRAYSCALE).astype(np.float32)
+    pg = cv2.resize(pg, (int(round(pw * 25.4 * PX_MM)), int(round(ph * 25.4 * PX_MM))), interpolation=cv2.INTER_AREA) * 0.93
+    n = img.shape[0]
+    h, w = pg.shape
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), turn, 1.0)
+    M[0, 2] += (cx + PLANE / 2) * PX_MM - w / 2
+    M[1, 2] += (PLANE / 2 - cy) * PX_MM - h / 2
+    mask = cv2.warpAffine(np.ones_like(pg), M, (n, n), flags=cv2.INTER_LINEAR)
+    return img * (1 - mask) + cv2.warpAffine(pg, M, (n, n), flags=cv2.INTER_LINEAR) * mask
 
 
 def plane_image(case, rng):
@@ -29,7 +66,8 @@ def plane_image(case, rng):
     yy, xx = np.mgrid[0:n, 0:n]
     img = 120 + 40 * (xx / n) - 25 * (yy / n) + rng.normal(0, 6, (n, n))           # uneven light, texture
     img = cv2.GaussianBlur(img.astype(np.float32), (0, 0), 3)
-    tag = D.generateImageMarker(0, 8)                                              # placeholder, replaced per cap
+    if case.get("paper") and PAPERS:
+        img = add_paper(img, case)
     for i, ((mx, my), turn) in enumerate(zip(case["mics"], case["turn"])):
         tag = D.generateImageMarker(i + 1, 8)
         cap_px = int(75 * PX_MM * 4)                                               # draw at 4x then shrink
@@ -72,6 +110,8 @@ def camera_h(case, W, H):
 
 rng = np.random.default_rng(7)
 for k, case in enumerate(CASES, 1):
+    if case.get("paper") and not PAPERS:
+        continue
     W, H = 4000, 3000
     plane = plane_image(case, rng)
     Hm = camera_h(case, W, H)
@@ -88,5 +128,6 @@ for k, case in enumerate(CASES, 1):
     o = m.mean(0)
     true = [[float((p - o) @ ax), float((p - o) @ ay)] for p in m]
     tape = float(np.linalg.norm(m[1] - m[0]))
-    json.dump(dict(w=W, h=H, mics=true, tape=tape, case=case), open(OUT / f"test_{k}.json", "w"))
+    aims = [[float((np.array(p) - o) @ ax), float((np.array(p) - o) @ ay)] for p in paper_true(case)] if case.get("paper") else None
+    json.dump(dict(w=W, h=H, mics=true, tape=tape, case=case, aims=aims), open(OUT / f"test_{k}.json", "w"))
     print(f"test_{k}: {W}x{H}, tape {tape:.1f} mm")

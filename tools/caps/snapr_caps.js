@@ -250,7 +250,7 @@ const SNAPR_CAPS = (function () {
   /* where the mics are, from the 4 caps found: the target's plane from all 16 corners (least squares), so a photo
      a little off straight-on is fine. tapeMm: mic 1 to mic 2 measured with a tape (sets the scale; optional).
      Returns {ok, mics: [[x,y] mm] mic 1-4, x right y up from their middle, accMm (90% of the time every mic is
-     within this), rmsPx, scaleDiffPct, warn: [], err}. On a 6 ft target expect 2-4 mm, on the 3 ft frame under 1. */
+     within this), rmsPx, scaleDiffPct, warn: [], toMic(px, py) -> [x, y] mm for any other point on the target's plane, err}. On a 6 ft target expect 2-4 mm, on the 3 ft frame under 1. */
   function solve(tags, tapeMm) {
     const r = solveOnce(tags, tapeMm);
     if (!r.ok) return r;
@@ -353,9 +353,9 @@ const SNAPR_CAPS = (function () {
     let mics = P.map(p => [(p[0] - o[0]) * ax[0] + (p[1] - o[1]) * ax[1], (p[0] - o[0]) * ay[0] + (p[1] - o[1]) * ay[1]]);
     const photo12 = Math.hypot(mics[1][0] - mics[0][0], mics[1][1] - mics[0][1]);
     const warn = [];
-    let scaleDiffPct = null;
+    let scaleDiffPct = null, scale = 1;
     if (tapeMm > 0) {
-      const s = tapeMm / photo12;
+      const s = scale = tapeMm / photo12;
       scaleDiffPct = (s - 1) * 100;
       mics = mics.map(p => [p[0] * s, p[1] * s]);
       if (Math.abs(scaleDiffPct) > 3) warn.push("The photo and your tape measurement differ by " + Math.abs(scaleDiffPct).toFixed(1) + "%. Check the number you typed, that each cap is pushed all the way on, and that the photo was taken straight on.");
@@ -364,7 +364,13 @@ const SNAPR_CAPS = (function () {
     const layoutOk = !mirrored && mics[0][0] < 0 && mics[0][1] > 0 && mics[1][0] > 0 && mics[1][1] > 0 && mics[2][0] < 0 && mics[2][1] < 0 && mics[3][0] > 0 && mics[3][1] < 0;
     if (!layoutOk) return { ok: false, err: "The caps aren't where mics 1-4 go (1 top left, 2 top right, 3 bottom left, 4 bottom right). Is each cap on the mic with its number?", mics, rmsPx };
     tags.forEach(t => { if (t.errors > 2) warn.push("Cap " + t.id + " was hard to read. Is it clean and in the light?"); });
-    return { ok: true, mics, rmsPx, scaleDiffPct, photo12, warn };
+    // any other point in the photo that lies in the caps' plane (a paper target on the frame), in the same mm as the mics
+    const Hinv = inv3(v.slice(0, 8).concat([1]));
+    const toMic = (px, py) => {
+      const q = apply(Hinv, (px - mx) / sp, (py - my) / sp), X = q[0] * U - o[0], Y = q[1] * U - o[1];
+      return [(X * ax[0] + Y * ax[1]) * scale, (X * ay[0] + Y * ay[1]) * scale];
+    };
+    return { ok: true, mics, rmsPx, scaleDiffPct, photo12, warn, toMic };
   }
 
   return { find, solve, CODES };
