@@ -469,6 +469,24 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   mirage, and shows misses). Range Book rules are in the BLIPR repo's CLAUDE.md (app work on `dev`, release to `main`
   only when Sean says so).
 
+## Ideas for later (Dec 11, Sean; not built)
+- **Marker caps for odd targets** (mockup `docs/img/mock_marker_cap.png`, script `docs/mockup_marker_cap.py`): for
+  mics added to an existing target (long-range steel can be 6 x 6 ft and not square); the PVC frame doesn't need it.
+  Four reusable 75 mm caps, white face with a black AprilTag 36h11 (ids 1-4), 2-color matte print, socket 14.2 mm
+  (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag centre = mic centre; big number on
+  the back. Use: caps on, tape mic 1 to mic 2 (sets the scale: a letter-size sheet is too small a baseline for 6 ft),
+  one straight-on photo from 10-12 ft, the app finds the four tags and works out the positions, caps off.
+  Needs: firmware to take 4 (x, y) mic positions instead of W x H (the solver is general); the app's photo step.
+  Optional reference sheet on the target face would also place the paper/bull relative to the mics.
+- **Steel targets:** the crack still reaches the mics. The shock that reaches a mic r from the bullet's path comes
+  from a point r/sqrt(M^2-1) upstream, before the plate, and arrives ahead of the impact noise by
+  (1 - sqrt(M^2-1)/M) r/c: ~0.11 r/c at Mach 2.2 (~165 us at 0.5 m), ~0.36 r/c at Mach 1.3. Timing is to
+  microseconds, so the crack is still first. Best: mic plane a foot or two IN FRONT of the steel and outside the
+  plate, so the bullet crosses the mic plane before it hits, the same as paper. Open: (1) the ring right after the
+  crack may stretch the comparator pulse so the target calls it a muzzle blast (long pulse) and ignores it; the
+  blast test would need to change for steel. (2) Bullet splash sprays out along the plate face: mics and cables out
+  of it (forward of the plate, shielded). (3) Box not behind steel (LoRa). Try on steel before promising it.
+
 ## Open questions
 - Exact Heltec GPS board model and its capture-capable pins; LoRa sync as a no-GPS fallback.
 - The shock-cone solve (published methods; needs care for angled or slower bullets), and calibration of sensor
