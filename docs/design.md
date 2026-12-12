@@ -506,6 +506,14 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   side marks a long-range page. Poster corner squares 3 in from the edges so the caps on the frame's corners don't
   cover them; its side bars sit halfway down each side, where no other RB page is dark, which tells it from a Letter
   page. Range Book 2.55.76 (dev).
+- **Hits plot views (Dec 11, Sean; built in Range Book dev):** Paper (zoomed to the group once the aim point has 2+
+  hits; far strays left out of the zoom), Whole frame (the frame and shots up to 1 ft outside it), Everything (every
+  shot since the paper target was picked). Pinch / wheel to zoom, drag, double-tap or Fit to go back; a new shot
+  snaps back. Newest shot red, numbers inside the dots. Shots outside the frame: hollow orange dot in a dashed ring
+  sized to the rough error from hit_math.md (~0.45 in 2 ft from the middle of a 3 ft frame, 1.3 in at 3 ft, 7 in at
+  5 ft; smaller frames worse); shots off the screen: orange arrow at the edge with the distance from the aim point.
+  The group summary counts only shots on the paper ("N off the paper, not counted"). Mockup
+  `docs/img/mock_plot_misses.png`.
   Optional reference sheet on the target face would also place the paper/bull relative to the mics.
 - **Steel targets:** the crack still reaches the mics. The shock that reaches a mic r from the bullet's path comes
   from a point r/sqrt(M^2-1) upstream, before the plate, and arrives ahead of the impact noise by
