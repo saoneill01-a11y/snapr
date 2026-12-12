@@ -18,6 +18,7 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include <esp_bt.h>
 #include "config.h"
 #include "capture.h"
 #include "gps.h"
@@ -394,6 +395,10 @@ void setup() {
 
   BLEDevice::init(DEVICE_NAME);
   BLEDevice::setMTU(185);
+  // Bluetooth at +9 dBm (the S3 starts at +3), like BLIPR: Dec 11 the phone 6 in away showed a weak signal at times
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_SCAN, ESP_PWR_LVL_P9);
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCB());
   BLEService *svc = server->createService(BLEUUID(SVC_UUID), 20);
