@@ -392,8 +392,11 @@ def _cuts(W, H):
     hor = (W * 25.4 - 41) / 25.4
     up = H + 28
     mark = (H * 25.4 - 81) / 25.4
+    # foot legs (Dec 12): 10 in on the 24 x 36 frame (top ~66 in up), longer in step with the frame's height so a tall
+    # frame doesn't tip; a rule of thumb, never under 10 in, rounded up to a whole inch
+    leg = max(10, math.ceil(10 * (H + 30) / 66 - 1e-9))
     sticks = []                                   # 10 ft sticks, 1/8 in per saw cut, biggest pieces first
-    for p in sorted([hor, hor, up, up, 10, 10, 10, 10], reverse=True):
+    for p in sorted([hor, hor, up, up, leg, leg, leg, leg], reverse=True):
         for s in sticks:
             if sum(s) + len(s) * 0.125 + p <= 120:
                 s.append(p)
@@ -401,8 +404,8 @@ def _cuts(W, H):
         else:
             sticks.append([p])
     return [f"{W} x {H}", f"{_frac(hor)} in ({round(hor * 25.4)} mm)", f"{_frac(up)} in",
-            f"{_frac(mark)} in ({round(mark * 25.4)} mm)", f"{_frac(math.hypot(W, H))} in", str(len(sticks)),
-            f"w={round(W * 25.4)}  h={round(H * 25.4)}"]
+            f"{_frac(mark)} in ({round(mark * 25.4)} mm)", f"{leg} in", f"{_frac(math.hypot(W, H))} in",
+            str(len(sticks))]
 
 
 doc.add_heading("Other frame sizes", 1).paragraph_format.page_break_before = True
@@ -410,17 +413,18 @@ para("Frame size is mic to mic, pipe center to pipe center, width first. This gu
      "size by the plastic sheet you want to hang (its edges land on the pipe centers), then cut by this table. The "
      "jobs are the same; just use these numbers in place of the 24 x 36 ones.")
 table([["Frame W x H (in)", "Top and bottom pipes, 2", "Uprights, 2", "Mark from the top",
-        "Diagonal", "10 ft sticks", "Type in (mm)"]] +
+        "Foot legs, 4", "Diagonal", "10 ft sticks"]] +
       [_cuts(W, H) for W, H in ((18, 24), (24, 24), (24, 36), (36, 36), (36, 48), (48, 48), (48, 72))],
-      [0.85, 1.25, 0.95, 1.25, 0.9, 0.75, 0.95])
+      [0.85, 1.25, 0.95, 1.25, 0.8, 0.95, 0.85])
 sub("For any other size")
 steps([("Top and bottom pipes: ", "the width minus 1 5/8 in (41 mm)."),
        ("Uprights: ", "the height plus 28 in. That keeps the bottom pipe about 30 in off the ground; add or take "
         "off length to raise or lower the whole frame (the mark stays the same)."),
        ("Mark: ", "the height minus 3 3/16 in (81 mm), measured down from the top end of the bare upright. The top "
         "of the T's sleeve goes on it."),
-       ("Feet legs: ", "four of them, 10 in for this frame. A bigger, taller frame needs longer legs so it doesn't tip: "
-        "the 10 ft sticks column assumes 10 in, so allow for the extra."),
+       ("Foot legs: ", "four of them: 10 in, times the frame's height plus 30, divided by 66, rounded up to a whole "
+        "inch, and never under 10 in. That keeps a taller frame as steady as the 24 x 36 one; it's a rule of thumb, "
+        "so go longer if yours rocks. Sandbags on the back legs either way."),
        ("Diagonals: ", "both the same when the frame is square."),
        ("10 ft sticks: ", "how many to buy, with all the pieces laid out end to end (1/8 in allowed per saw cut).")],
       style="List Bullet")
