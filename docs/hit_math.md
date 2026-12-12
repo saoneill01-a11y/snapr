@@ -32,7 +32,7 @@ For .308 at 100 yd that is ~2.65 us per mm of distance, so 1 us of timing error 
 6. It never picked a wrong answer: out of 3000 random shots out to 10 ft, the grid start gave the same result as
    starting at the true hit.
 
-**Bullet speed can't come from the mics alone.** For a hit near the centre all four mics are about the same distance
+**Bullet speed can't come from the mics alone.** For a hit near the center all four mics are about the same distance
 away, so speed and timing can't be told apart, and the results came out useless. So the bullet speed must be known:
 from BLIPR, or typed in.
 - 50 fps off: 0.04 in at 100 yd, 0.17 in at 500 yd.
@@ -51,9 +51,9 @@ from BLIPR, or typed in.
 ## Results (95 % of shots within)
 ![maps](img/sim_accuracy_maps.png)
 
-**On the paper: ~0.15 in (4 mm), whatever the frame size.** The paper corner is no worse than the centre.
+**On the paper: ~0.15 in (4 mm), whatever the frame size.** The paper corner is no worse than the center.
 
-| 3 ft frame | Centre | Paper corner | 2 ft out | 5 ft out |
+| 3 ft frame | Center | Paper corner | 2 ft out | 5 ft out |
 |---|---|---|---|---|
 | .308 at 100 yd | 0.15 in | 0.16 in | 0.5 in | 7 in |
 | 5.56 at 100 yd | 0.15 in | 0.16 in | 0.4 in | 6 in |

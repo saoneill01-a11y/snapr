@@ -40,12 +40,12 @@ static const uint32_t STATUS_EVERY_MS = 30000;
 // ---------------------------------------------------------------- settings (flash)
 struct Settings {
   uint16_t pairId = 1;          // shared with the bench box; packets with another id are ignored
-  float frameW_mm = 914.4;      // mic 1 to mic 2 (centre to centre), mm
+  float frameW_mm = 914.4;      // mic 1 to mic 2 (center to center), mm
   float frameH_mm = 914.4;      // mic 1 to mic 3, mm
   float tempC = 15.0;           // air temperature (from the bench / BLIPR)
   float speedFps = 2600;        // bullet speed AT THE TARGET (Range Book works it out from BLIPR's speed)
   float descentDeg = 0;         // bullet's downward angle at the target (Range Book, from its drop table)
-  float limitFt = 8;            // ignore anything farther than this from the frame centre (0 = no limit)
+  float limitFt = 8;            // ignore anything farther than this from the frame center (0 = no limit)
   // tilt zero: the "up" direction and the frame's normal in sensor axes, saved by the "zero" command
   float up[3] = {0, 1, 0};
   float normal[3] = {-1, 0, 0}; // sensor axis pointing toward the shooter (board in the slot: -X)
@@ -57,10 +57,10 @@ extern Settings settings;
 // mic positions from a photo, kept under their own flash key (the Settings layout stays as it is)
 struct MicPos {
   bool on = false;              // false: the mics are the corners of the frame rectangle (W x H)
-  float xy[4][2] = {};          // mm, x right, y up from the frame centre, as seen from the bench
+  float xy[4][2] = {};          // mm, x right, y up from the frame center, as seen from the bench
 };
 extern MicPos micPos;
-void micPositions(double out[4][2]);   // metres, mic 1-4 (photo, or the rectangle)
+void micPositions(double out[4][2]);   // meters, mic 1-4 (photo, or the rectangle)
 void saveMicPos();
 void loadSettings();
 void saveSettings();

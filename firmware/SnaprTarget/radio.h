@@ -57,7 +57,7 @@ struct PktConfig {
 struct PktMics {
   PktHeader h;
   uint8_t on;                   // 1 use these positions; 0 back to the rectangle (frame W x H)
-  int16_t xyMm[4][2];           // mic 1-4: x right, y up from the frame centre, as seen from the bench, mm
+  int16_t xyMm[4][2];           // mic 1-4: x right, y up from the frame center, as seen from the bench, mm
 };
 #pragma pack(pop)
 

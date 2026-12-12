@@ -36,7 +36,7 @@ def tag_cells(i):
 
 
 def draw_tag(ax, cx, cy, size, i, label=True):
-    """Front of the plate: white square, black tag, centred on (cx, cy)."""
+    """Front of the plate: white square, black tag, centered on (cx, cy)."""
     cell = size / 10
     x0, y0 = cx - size / 2, cy - size / 2
     ax.add_patch(Rectangle((x0, y0), size, size, fc="white", ec="#555", lw=1.2, zorder=3))
@@ -70,10 +70,10 @@ def panel_front(ax):
     ax.add_patch(Rectangle((-21, -65), 41, 45, fc=ORANGE, ec="#7a3a14", zorder=1))      # sleeve down
     ax.add_patch(FancyBboxPatch((-25, -25), 45, 45, boxstyle="round,pad=0,rounding_size=5",
                                 fc=ORANGE, ec="#7a3a14", zorder=1))
-    # the cap, centred on the mic (0, 0)
+    # the cap, centered on the mic (0, 0)
     draw_tag(ax, 0, 0, PLATE, 1, label=False)
     ax.plot([0], [0], marker="+", ms=14, color="#e33", mew=2, zorder=6)
-    ax.annotate("tag centre = mic centre", (1, 1), (45, 55), fontsize=9, color="#c22",
+    ax.annotate("tag center = mic center", (1, 1), (45, 55), fontsize=9, color="#c22",
                 arrowprops=dict(arrowstyle="->", color="#c22", lw=1))
     dim(ax, -PLATE / 2 - 10, -PLATE / 2, -PLATE / 2 - 10, PLATE / 2, "", side="v")
     ax.text(-PLATE / 2 - 13, 0, "75 mm", rotation=90, ha="right", va="center", fontsize=9)

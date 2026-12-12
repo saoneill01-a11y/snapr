@@ -243,7 +243,7 @@ steps(["Count 17 x 17 holes on the perfboard. Score along the row of holes just 
        "with a knife and ruler, snap it over a table edge, and sand the edges down to 44 x 44 mm.",
        "Drill a 2 mm hole 3 mm in from each corner (the holes end up 38 x 38 mm apart: the box's four posts). Hold "
        "the board on the posts before you solder anything, to check.",
-       "Keep the holes inside the grey circles (round each corner hole) free: the posts sit under them."])
+       "Keep the holes inside the gray circles (round each corner hole) free: the posts sit under them."])
 para("The pictures are drawn to scale, hole for hole: put each part in the holes shown. Count holes from a corner. "
      "Lay the socket and the four pots in their places before you solder anything, to check they fit.", bold=True)
 warn("If the bench test showed the crack goes DOWN (not up), each mic and pot swap pins at the chip and the levels "

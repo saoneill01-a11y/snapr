@@ -65,7 +65,7 @@ class BB(Pic):
     def q(self, u, r): return (self.X(u), self.Y(r))
 
     def ptext(self, xy, t, n):
-        """Text on a board-coloured patch, so the holes behind don't show through."""
+        """Text on a board-colored patch, so the holes behind don't show through."""
         from remote_pictures_v2 import F
         x0, y0, x1, y1 = self.d.textbbox(xy, t, font=F(n), anchor="mm")
         self.d.rectangle([x0 - 8, y0 - 5, x1 + 8, y1 + 5], fill=BG)

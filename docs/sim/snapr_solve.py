@@ -2,7 +2,7 @@
 
 Plain numpy, no scipy, so the same steps can be copied into the ESP32 firmware.
 
-Coordinates (metres, seconds):
+Coordinates (meters, seconds):
   x right, y up, both in the plane of the four mics (the frame), as seen by the shooter.
   z toward the shooter. A straight-on bullet travels along -z.
   The hit point is where the bullet crosses the mic plane (z = 0).
@@ -14,7 +14,7 @@ The shock wave (Mach cone) from a bullet on a straight line reaches a mic at
   rho = the mic's distance from the bullet's path (the miss distance for that mic)
   V   = bullet speed at the target, c = speed of sound
 For a straight-on bullet s = 0 for every mic, so only the distances rho matter.
-k = sqrt(1/c^2 - 1/V^2) is "seconds per metre of distance from the path" (~2.6 us/mm for .308 at 100 yd).
+k = sqrt(1/c^2 - 1/V^2) is "seconds per meter of distance from the path" (~2.6 us/mm for .308 at 100 yd).
 """
 import numpy as np
 
@@ -25,7 +25,7 @@ def speed_of_sound(temp_c):
 
 
 def k_of(c, v):
-    """Seconds per metre of path distance, for sound speed c and bullet speed v (both m/s)."""
+    """Seconds per meter of path distance, for sound speed c and bullet speed v (both m/s)."""
     return np.sqrt(1.0 / c**2 - 1.0 / v**2)
 
 
@@ -37,7 +37,7 @@ def direction(tilt_x_deg=0.0, tilt_y_deg=0.0):
 
 
 def arrival_times(mics, hit, t0, c, v, d=None):
-    """Exact shock arrival time at each mic. mics: (n,3) or (n,2) metres; hit: (x, y)."""
+    """Exact shock arrival time at each mic. mics: (n,3) or (n,2) meters; hit: (x, y)."""
     mics = np.asarray(mics, float)
     if mics.shape[1] == 2:
         mics = np.c_[mics, np.zeros(len(mics))]
@@ -49,7 +49,7 @@ def arrival_times(mics, hit, t0, c, v, d=None):
 
 
 def frame_mics(width, height=None):
-    """Four mics at the corners of a frame centred on (0, 0): 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right
+    """Four mics at the corners of a frame centered on (0, 0): 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right
     (the same numbering as the jacks)."""
     h = width if height is None else height
     w2, h2 = width / 2, h / 2

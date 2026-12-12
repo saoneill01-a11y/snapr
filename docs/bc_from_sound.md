@@ -5,7 +5,7 @@ How the talk got to SNAPR. Kept for reference; the phone methods still work on s
 ## Why not radar downrange
 - BLIPR's 24 GHz module tracks the bullet only ~6 ft; over that a .308 slows ~2 fps, less than the scatter.
 - A real BC needs speeds out to 50-100 yd. Radar range grows with the fourth root of power/antenna gain; going from
-  ~6 ft to 600 yd needs ~10 billion times more echo (watts, a big dish, a licence; pro units cost tens of thousands).
+  ~6 ft to 600 yd needs ~10 billion times more echo (watts, a big dish, a license; pro units cost tens of thousands).
 - Horns: gain counts twice. 46 x 30 mm (printed for BLIPR) ~+10 dB (~10 ft); 60 x 60 mm, ~4" long, ~+20 dB (~20 ft);
   100 mm ~+28 dB (~30 ft) with a ~6 deg beam that must be aimed; 150 mm ~2 ft long ~15 yd. Not a path to 100 yd.
 - Range Book already has "True up velocity" (enter the distance and dial that hit at 300+ yd). With BLIPR measuring the

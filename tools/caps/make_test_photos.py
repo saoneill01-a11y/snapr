@@ -1,6 +1,6 @@
 """Made-up photos of the four marker caps on a target, with the true mic positions, for testing snapr_caps.js.
 
-Each photo: a ~6 ft target face (grey, uneven light, grain), caps 1-4 at known spots (each turned a little), seen by a
+Each photo: a ~6 ft target face (gray, uneven light, grain), caps 1-4 at known spots (each turned a little), seen by a
 phone camera from 4-8 ft (the target filling most of the photo), a few degrees off straight-on, slightly blurred. Writes test_N.gray (raw 8-bit) and
 test_N.json (size, true positions in mm from the mics' middle, x right y up; tape mic 1 to mic 2) to the folder given.
 Photos 5-7 also have a printed Range Book target on the frame (page pictures made from Range Book's PDFs at 100 px per
@@ -18,12 +18,12 @@ D = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
 PX_MM = 2.0                                     # plane raster resolution
 PLANE = 2400                                    # mm square
 CASES = [
-    # mics (mm, plane coords centred, y up), cap turn (deg) each, camera: distance mm, tilt, pan, roll (deg), blur, noise
+    # mics (mm, plane coords centered, y up), cap turn (deg) each, camera: distance mm, tilt, pan, roll (deg), blur, noise
     dict(mics=[(-890, 905), (915, 880), (-905, -920), (870, -895)], turn=[0, 0, 0, 0], cam=(2600, 4, -3, 1), blur=1.0, noise=3),
     dict(mics=[(-890, 905), (915, 880), (-905, -920), (870, -895)], turn=[12, -20, 35, 90], cam=(2800, 10, 8, -4), blur=1.5, noise=5),
     dict(mics=[(-457, 457), (457, 457), (-457, -457), (457, -457)], turn=[0, 0, 0, 0], cam=(1200, 3, 2, 0), blur=1.0, noise=3),
     dict(mics=[(-700, 820), (760, 760), (-820, -690), (690, -780)], turn=[5, 170, -8, 45], cam=(2300, -6, 12, 2), blur=2.0, noise=6),
-    # Sean's PVC frame (610 x 914) with the 24 x 36 long-range poster; with a Letter 5-aim target a bit off centre; a 6 ft
+    # Sean's PVC frame (610 x 914) with the 24 x 36 long-range poster; with a Letter 5-aim target a bit off center; a 6 ft
     # odd target with the 11 x 17 long-range target
     dict(mics=[(-305, 457), (305, 457), (-305, -457), (305, -457)], turn=[0, 0, 0, 0], cam=(1900, 3, -4, 1), blur=1.0, noise=3,
          paper=("lrp", (24, 36), (0, 0), 0)),
@@ -78,7 +78,7 @@ def plane_image(case, rng):
                 if tag[r, c] < 128:
                     cap[int((r + 1) * cell):int((r + 2) * cell), int((c + 1) * cell):int((c + 2) * cell)] = 25
         cap = cv2.resize(cap, (int(75 * PX_MM), int(75 * PX_MM)), interpolation=cv2.INTER_AREA)
-        # place it: centre at (mx, my) mm, turned by `turn` deg (counter-clockwise as seen from the front)
+        # place it: center at (mx, my) mm, turned by `turn` deg (counter-clockwise as seen from the front)
         h = cap.shape[0]
         M = cv2.getRotationMatrix2D((h / 2, h / 2), turn, 1.0)
         cx, cy = (mx + PLANE / 2) * PX_MM, (PLANE / 2 - my) * PX_MM

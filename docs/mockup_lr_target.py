@@ -97,7 +97,7 @@ d.rectangle([pad - 1, pad + 29, pad + T.width, pad + 30 + T.height], outline=(16
 notes = ["24 × 36 in: the frame's sheet. One aim point in the middle (= the middle of the mics).",
          "Black diamond 12 in, orange 6 in, white 1 in square to hold on. 2 in bars point at it from far away.",
          "Corner tags 5-8: one close-up photo places the target against the mics (with the caps on).",
-         "Black and white works too (the orange prints grey). About $5 as a 24 × 36 engineering print."]
+         "Black and white works too (the orange prints gray). About $5 as a 24 × 36 engineering print."]
 for i, n in enumerate(notes):
     d.text((pad, pad + 40 + T.height + i * 16), n, fill=(60, 60, 60), font=font(13))
 x0 = pad * 2 + T.width

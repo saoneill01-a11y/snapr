@@ -1,5 +1,5 @@
 """Pictures for the SNAPR bench box build guide, v2 style (Dec 10), like the target guide v2:
-  conn  : what connects to what (boxes, straight coloured wires, numbered)
+  conn  : what connects to what (boxes, straight colored wires, numbered)
   top   : the small board (10 x 15 holes), large, holes numbered, only this job's wires bright
   under : the copper side, drawn mirrored (as you see it with the board flipped left to right)
 Same wiring and hole positions as bench_box_pictures.py (crack UP: mic on pin 4, pot on pin 5, output pin 2 ->
@@ -23,7 +23,7 @@ RAILS = [([(1.65, 1), (6.35, 1)], RED), ([(-0.35, 3), (9.35, 3)], ORANGE), ([(1.
 LANDS = {(3, 6), (3, 7), (3, 8)}                          # the hole beside pins 2, 3 and 4
 POSTS = [(0.68, 0.68), (8.32, 0.68), (0.68, 13.32), (8.32, 13.32)]   # 3 mm in from each corner, 3.5 mm round
 
-# bare links underneath: job -> (number, holes, colour, badge hole)
+# bare links underneath: job -> (number, holes, color, badge hole)
 LINKS = {
     1: [(1, [(4, 7), (3, 7)], RED, (2.35, 7)), (3, [(7, 7), (7, 14)], BLACK, (7, 12.9)),
         (4, [(4, 10), (4, 11), (7, 11)], BLACK, (5.5, 11))],
@@ -32,7 +32,7 @@ LINKS = {
     3: [(1, [(4, 8), (3, 8)], PURPLE, (2.35, 8))],
     5: [(1, [(4, 6), (3, 6)], BLUE, (2.35, 6))],
 }
-# wires on top: job -> (number, points, colour, label or None, label side, badge hole or None)
+# wires on top: job -> (number, points, color, label or None, label side, badge hole or None)
 TOPW = {
     1: [(2, [(3, 7), (2.5, 7), (2.5, 1)], RED, None, None, (2.5, 5))],
     3: [(2, [(3, 8), (3, 15.7)], PURPLE, "from mic OUT", "rm", None),
@@ -251,7 +251,7 @@ class BoxBoard(Pic):
 
 
 N_TOP = "The numbers count holes: across from the left (the Heltec side), rows from the back of the box."
-N_POST = "Grey circles: the box's posts sit under the corners, keep those holes free."
+N_POST = "Gray circles: the box's posts sit under the corners, keep those holes free."
 N_UNDER = "Underneath, with the board flipped over left to right: hole 1 across is now on the RIGHT."
 N_UNDER2 = "Pale stripes: the rails, on the other side. Small numbers: the socket's pins."
 

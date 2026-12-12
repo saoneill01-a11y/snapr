@@ -53,7 +53,7 @@ JLUG_Y = 868
 def jl(k, which): return (JX[k] + {"S": -30, "R": 0, "T": 30}[which], JLUG_Y)
 SBUS, RBUS = 826, 842                                # the daisy-chains run above the jacks
 
-# rails on top (bare wire): (points, colour)
+# rails on top (bare wire): (points, color)
 RAILS = [([(hx(3.65), hy(1)), (hx(12.35), hy(1))], RED),
          ([(hx(2), hy(12.3)), (hx(2), hy(3)), (hx(15), hy(3)), (hx(15), hy(11.3))], ORANGE),
          ([(hx(2.65), hy(16)), (hx(13.35), hy(16))], BLACK)]
@@ -63,7 +63,7 @@ def H(*cr):
     return h(*cr)
 
 
-# ---- the jobs: (title, note, top wires [(points, colour, dots)], links underneath [(holes, colour)]) ----
+# ---- the jobs: (title, note, top wires [(points, color, dots)], links underneath [(holes, color)]) ----
 JOBS = [
     ("Job 1: Rails and power",
      "The three bare rails, then the battery, the lit button and the Heltec's power. Chip and pots come later.", [
@@ -288,7 +288,7 @@ def picture(job_index, everything=False):
         for pts, col, dots in JOBS[j][2]:
             p.wire(pts, col, dots, dim)
     p.finish_pads()
-    p.text(30, 1048, "Solid = wire on top.  Dashed = bare wire underneath (copper side).  Grey circles: the posts "
+    p.text(30, 1048, "Solid = wire on top.  Dashed = bare wire underneath (copper side).  Gray circles: the posts "
                      "under the corner screws, keep those holes free.", 12, fill=(70, 70, 70), anchor="lm")
     IMG.mkdir(parents=True, exist_ok=True)
     out = IMG / ("remote_all.png" if everything else f"remote_job{job_index + 1}.png")

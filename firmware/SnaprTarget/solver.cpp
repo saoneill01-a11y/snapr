@@ -176,7 +176,7 @@ SolveResult solve(const SolveInput &in) {
       float hx = ix * 0.1f, hy = iy * 0.1f;
       float ss = misfitF(in, (float)k, ttf, hx, hy);
       if (ss >= bestSS[NB - 1]) continue;
-      // replace a near neighbour if it is worse, else insert in order
+      // replace a near neighbor if it is worse, else insert in order
       int slot = -1;
       for (int b = 0; b < NB; b++)
         if (fabsf(bestX[b] - hx) < 0.25f && fabsf(bestY[b] - hy) < 0.25f && bestSS[b] < 3e38f) { slot = b; break; }
@@ -219,7 +219,7 @@ SolveResult solve(const SolveInput &in) {
     if (frms[st] < bestRms) bestRms = frms[st];
   }
   // 3. Keep the best fit. If two answers fit about equally well (always possible with 3 mics for a far miss:
-  //    the times then fit a near point and a far one), take the one nearer the frame centre.
+  //    the times then fit a near point and a far one), take the one nearer the frame center.
   double tol = bestRms + 0.5;
   double bestD = 1e300;
   for (int st = 0; st < ns; st++) {

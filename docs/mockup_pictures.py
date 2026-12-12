@@ -570,7 +570,7 @@ def bench_perf():
     BX, BY = 71.5, 20.9                              # board's front-left corner in the box
     MH = [(3, 3), (BW - 3, 3), (3, BH - 3), (BW - 3, BH - 3)]     # corner screw holes, 3 mm in
 
-    def H(c, r):                                     # hole centre, board mm; row 0 at the back edge
+    def H(c, r):                                     # hole center, board mm; row 0 at the back edge
         return (P / 2 + P * c, BH - P / 2 - P * r)
 
     WC = {"red": "#d62728", "org": "#f28e1c", "blk": "#222", "pur": "#8e44ad", "grn": "#2ca02c", "blu": "#1f5fbf"}
@@ -700,7 +700,7 @@ def bench_perf():
     a2.text(BW / 2, BH + 3, "10 holes, 25.4 mm", ha="center", fontsize=9)
     a2.annotate("", (-2, 0), (-2, BH), arrowprops=dict(arrowstyle="<->", color="#222", lw=1))
     a2.text(-2.6, BH * 0.62, "15 holes\n38.1 mm", ha="right", va="center", fontsize=9)
-    a2.text(-14, -16.5, "Solid = wire on top.  Dashed = wire underneath (copper side).  Grey circles = the posts "
+    a2.text(-14, -16.5, "Solid = wire on top.  Dashed = wire underneath (copper side).  Gray circles = the posts "
             "under the screws: keep those holes free.", fontsize=8.5, color="#444")
     a2.set_xlim(-15, 52); a2.set_ylim(-18, 45)
     fig.savefig(os.path.join(OUT, "mock_bench_perf.png"), bbox_inches="tight", pad_inches=0.25)
@@ -714,14 +714,14 @@ def target_perf():
     red, P = "#c0392b", 2.54
     NC, NR = 17, 17
     BW = BH = 44.0                                   # 17 holes, edges sanded to 44 mm
-    M0 = (BW - (NC - 1) * P) / 2                     # first hole centre 1.68 mm in from the edge
+    M0 = (BW - (NC - 1) * P) / 2                     # first hole center 1.68 mm in from the edge
     BX, BY = 34.5, 76.5 - BH                         # top edge stays at y 76.5; grows toward the jacks
     MH = [(3, 3), (BW - 3, 3), (3, BH - 3), (BW - 3, BH - 3)]     # posts 38 x 38 apart
     WC = {"red": "#d62728", "org": "#f28e1c", "blk": "#222", "pur": "#8e44ad", "grn": "#2ca02c", "blu": "#1f5fbf",
           "yel": "#d4a017"}
     L, R, TOP = 7, 10, 6                             # socket pin columns; pins 1 and 14 on row 6 (notch at the top)
 
-    def H(c, r):                                     # hole centre, board mm; row 0 at the top edge (GPS side)
+    def H(c, r):                                     # hole center, board mm; row 0 at the top edge (GPS side)
         return (M0 + P * c, BH - M0 - P * r)
 
     def pin(n):
@@ -902,7 +902,7 @@ def target_perf():
     a2.text(BW / 2, BH + 2.3, "17 holes, 44 mm", ha="center", fontsize=10)
     a2.annotate("", (-1.6, 0), (-1.6, BH), arrowprops=dict(arrowstyle="<->", color="#222", lw=1))
     a2.text(-2.2, BH * 0.08, "17 holes\n44 mm", ha="right", va="center", fontsize=10)
-    a2.text(-31, -13, "Solid = wire on top.  Dashed = wire underneath (copper side).  Grey circles = the posts under "
+    a2.text(-31, -13, "Solid = wire on top.  Dashed = wire underneath (copper side).  Gray circles = the posts under "
             "the screws: keep those holes free.\nPots and chip drawn see-through so the wires under them show. "
             "Wires running off the edge of the picture go off the board.", fontsize=9.5, color="#444", va="top")
     a2.set_xlim(-32, 80); a2.set_ylim(-17, 55)

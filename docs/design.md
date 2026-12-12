@@ -20,7 +20,7 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
   from its path; military shot detectors hear passing bullets 30+ yd away); precision is. With sensors ~3 ft apart,
   roughly: 5 ft out within ~6"; 10 ft out within ~1 ft; 20-30 ft out the direction is good but the distance rough.
 - Range Book could show "missed 5 ft right, 4 in low, come left" to get back on paper.
-- Neighbours' bullets get heard too (a shot on a target 10 ft away reads as a ~10 ft miss). Sorting them out (Sean,
+- Neighbors' bullets get heard too (a shot on a target 10 ft away reads as a ~10 ft miss). Sorting them out (Sean,
   Dec 8):
   - **Time window:** use BLIPR's shot time and count only a crack arriving at the expected time of flight (a few ms
     window) after Sean's own shot. Without BLIPR this check is lost, so run SNAPR with BLIPR.
@@ -66,14 +66,14 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
 - A **MAX4466-type electret mic + amplifier board** (purple, 3 pins OUT/GND/VCC, gain screw; 10-pack $16) is the whole
   pod: sensor and amplifier in one, no PCB. Printed shell, foam cover against wind and rain.
 - **Board size (seller's drawing, Dec 8):** 20.8 x 13.8 mm, 7.5 mm thick with the mic. Mic capsule ~10 mm across,
-  centred side to side, centre ~7.4 mm from the top edge (scaled from the photo; check with calipers). Two ~2.5 mm
+  centered side to side, center ~7.4 mm from the top edge (scaled from the photo; check with calipers). Two ~2.5 mm
   holes at the top corners, ~9.4 mm apart, ~2 mm from the top: two M2 screws hold the board in the cap so the mic
   can't shift. Pins (OUT, GND, VCC, 2.54 mm apart) at the other end; the gain screw is on the back.
 - Avoid MAX9814 boards: their automatic gain shifts the timing.
 - Turn all four gain screws to minimum and the same: the crack is loud; higher gain = narrower bandwidth = slower and
   less even timing between sensors. Clipping is fine: only the instant the crack starts matters.
 - Amplifier in the pod, so the cable carries a strong signal. 3 wires: power, ground, signal. Cable delay doesn't matter
-  (ns per metre); identical boards and settings do.
+  (ns per meter); identical boards and settings do.
 
 - **Corner caps (Sean's idea, Dec 8; mockup `docs/img/mock_corner_caps.png`, Sean OK'd the look Dec 8):** each pod is built
   into a 3-sided cap (front plate + two lips) that pushes onto a frame corner and finds it by itself; a screw hole in each lip (use either or
@@ -83,15 +83,15 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
   thickness) and the plate small enough not to hang into the shooting area. Round PVC pipe frames: **PVC corner fittings** (Sean, Dec 8; mockup `docs/img/mock_pvc_corners.png`, `docs/mockup_pictures.py pvc`,
   waiting for Sean's yes): printed elbows that ARE the frame corners, sleeves over 1" Sch 40 PVC (33.4 OD; 34.0 bore,
   3.5 wall, 40 long, pipe stop at the corner block so cut pipe = frame size - 41 mm: each end stops 20.5 mm from its corner point; Dec 8 fix, was -40), same pod + cover as the caps with
-  the mic on the corner point (frame size = pipe centre to centre); a 4.5 mm hole front-to-back in each sleeve 40 mm
+  the mic on the corner point (frame size = pipe center to center); a 4.5 mm hole front-to-back in each sleeve 40 mm
   from the corner for an M4 x 50 bolt + lock nut, or an M4 x 20 screw into the PVC drilled 3.3 mm. Prints on a flat back.
-  **Modelled Dec 8 (Sean's yes):** `docs/cad/pvc/` - `snapr_pvc_corner.sc` (+ `.step`), `print_pvc_corner_x4.stl` (print 4,
+  **Modeled Dec 8 (Sean's yes):** `docs/cad/pvc/` - `snapr_pvc_corner.sc` (+ `.step`), `print_pvc_corner_x4.stl` (print 4,
   already lying on its flat back), `print_pvc_cover_x4.stl` (the wood cap's right-hand cover with its corners rounded r3: same
   26.5 x 38.5 pod, pocket, standoffs, 4 M3 pilots, mic hole; also fits the wood caps). Rounded (Sean, Dec 8): block's
   outer vertical corner r5, pod corners r3, pocket corners r0.7 (cable hole limits it). Block widened to 45 x 45
   (Sean, Dec 8; 2 mm per side past the sleeves, pipe stop still 20.5 mm from the corner, so the cut rule is unchanged)
   so its other three vertical corners take r1.9 rounds (the most that fits before the sleeves); pod support block
-  dropped (the pod overhangs the block by only 1 mm now). Model axes: corner point (pipe centre lines meet) at the origin, pipes along
+  dropped (the pod overhangs the block by only 1 mm now). Model axes: corner point (pipe center lines meet) at the origin, pipes along
   +x and -y, shooter +z. 45 mm corner block (solid; pipe stop 20.5 mm from the corner), sleeves 40 long, 34.0 bore, 41 OD; pod on the
   front of the block, mic at (0, 0); cable hole out the outer side. Bores plain round (Sean, Dec 8: the pointed roof left a thin,
   weak front wall and its flat still needed support), so print on the back WITH supports in the two bores
@@ -105,8 +105,8 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
   the upright bore (34.0) goes right through the block, with a 40 mm sleeve below and a bolt hole 40 mm below the
   corner point; side sleeve with the pipe stop 20.5 mm from the corner point and a bolt hole at 40 mm. Cable leaves
   the pod on the outer side (away from the side pipe). Frame: 2 top elbows + 2 bottom Ts; bottom pipe = frame width
-  - 41 mm; slide the Ts up or down the uprights to set the height, then measure the top pipe's centre to the bottom
-  pipe's centre and type it in. Supports needed in the bores. Picture `docs/img/cad_pvc_tee.png` (`render_tee.py`). Check the bore on a test print: real 1" PVC
+  - 41 mm; slide the Ts up or down the uprights to set the height, then measure the top pipe's center to the bottom
+  pipe's center and type it in. Supports needed in the bores. Picture `docs/img/cad_pvc_tee.png` (`render_tee.py`). Check the bore on a test print: real 1" PVC
   varies a few tenths; open the bore to 34.3 if it's tight.
   **Left-hand T (Sean, Dec 10):** with one part, the left T's short sleeve hung down and the right one's pointed up.
   New `docs/cad/pvc/snapr_pvc_tee_left.sc` (+ `.step`), `print_pvc_tee_left.stl`: the T's body mirrored top to bottom
@@ -125,7 +125,7 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
   print faces: no supports); picture `docs/img/cad_corner_cap.png` (made by `docs/cad/render_cap.py`). v1 files deleted Dec 8
   (Sean).
   - Model axes: the frame's outer corner at the origin, wood in +x/+y, front face z=0, shooter at +z.
-  - Body: 26.5 x 38.5 plate 2.5 thick (trimmed to the pod, Sean Dec 8) + pod 26.5 x 38.5 x 6.5 with a 17 x 27 pocket; mic centre at (15, 15). Board sits
+  - Body: 26.5 x 38.5 plate 2.5 thick (trimmed to the pod, Sean Dec 8) + pod 26.5 x 38.5 x 6.5 with a 17 x 27 pocket; mic center at (15, 15). Board sits
     mic-up on two plain standoffs (4.5 mm, 4.9 tall) at (10.3, 9.6) and (19.7, 9.6); its front is flush with the
     cover's underside, so the cover clamps it. No pins or board screws (pins removed Dec 8, Sean): the mic capsule
     sits in the cover's 10.6 mm hole, which locates it to ~0.5 mm; a dab of hot glue round the mic is fine but don't
@@ -198,7 +198,7 @@ top wall (pigtail to the Heltec's u.FL), perfboard cut to ~44 x 36 (LM339 in soc
 facing the lid), 4 jacks in a 2 x 2 square in the bottom wall (14 mm apart across, 12 mm front-to-back; ~28 mm tall
 inside); right column: lit button in the top wall above the Heltec (~32 mm deep inside), Heltec standing on 4 ~8 mm
 posts (its battery/solar/GPS plugs are on its back), USB-C through the bottom wall (rubber plug). Plain lid, 4 corner
-screws + rubber seal; mounting ears top and bottom on the back, off-centre (left) to clear antenna and jacks. Spare
+screws + rubber seal; mounting ears top and bottom on the back, off-center (left) to clear antenna and jacks. Spare
 plugged hole in the right wall for a solar lead later. To check on the real parts: Heltec holes/thickness, GPS size
 and cable, jack nut size (decides the jack spacing).
 
@@ -207,18 +207,18 @@ Files in `docs/cad/box/`: `snapr_target_box.sc`, `.step`, `print_box.stl`, `prin
 `docs/img/cad_target_box.png` (`docs/cad/render_box.py`). Axes: x = width, y = up (as it stands), z = depth, back
 wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, open side up; lid flat), no supports.
 - Walls 2.5 mm. Lid fixing (Sean, Dec 8): 4 square corner blocks 8 x 8 (inside edge rounded r3) with **M3
-  heat-set inserts** (hole 4.0 x 6 deep, centres 4 mm in from the inside walls); lid holes 3.4. Seal (Sean, Dec 8): flat **TPU gasket** 1.5 mm
+  heat-set inserts** (hole 4.0 x 6 deep, centers 4 mm in from the inside walls); lid holes 3.4. Seal (Sean, Dec 8): flat **TPU gasket** 1.5 mm
   thick, the wall outline (2.5 wide) plus corner pads with screw holes (`print_box_gasket_TPU.stl`, prints flat).
   Lid 3.5 mm thick with a 1.5 x 3 mm rib on its underside, 0.4 mm inside the walls (stiffens it so the long sides
   press the gasket, keeps the gasket from squeezing in, lines the lid up). Screws now **M3 x 10** (lid 3.5 + gasket
   1.5 + ~5 into the insert). Closed box ~117 x 93 x 35.5 mm.
-- Lid lettering (Sean, Dec 8): "SNAPR" (13 mm, Arial Black) centred near the top, and "MICS" with 1 2 / 3 4 laid
-  out like the jack square, just above the jacks. Inlaid 0.6 mm (flush), a separate body for a second colour:
+- Lid lettering (Sean, Dec 8): "SNAPR" (13 mm, Arial Black) centered near the top, and "MICS" with 1 2 / 3 4 laid
+  out like the jack square, just above the jacks. Inlaid 0.6 mm (flush), a separate body for a second color:
   `print_box_lid_2color.3mf` (lid + lettering as one object with 2 parts) or `print_box_lid.stl` +
   `print_box_lid_lettering.stl` (lined up; load together as one object). Jack order seen from the lid side, jacks
   at the bottom: 1 left / 2 right in the row nearer the lid, 3 left / 4 right in the row nearer the back.
   Firmware and the build guide must use the same numbering for the mic corners.
-  The same numbers are also raised 0.6 mm on the bottom wall beside each jack, in the box colour (Sean, Dec 8):
+  The same numbers are also raised 0.6 mm on the bottom wall beside each jack, in the box color (Sean, Dec 8):
   1 and 3 left of the left jacks, 2 and 4 right of the right jacks, upright when you tip the box to look at its bottom.
 - **USB-C plug** (Dec 8): black TPU, `print_box_usb_plug_TPU.stl`: stem 12.2 x 7.2 x 2.1 (was 6.7, grew with the slot Dec 9) (0.1 mm squeeze per side
   in the 12 x 6.5 slot, stays inside the 2.5 mm wall so it can't hit the connector), 17 x 11 x 1.2 flange, pull tab.
@@ -229,7 +229,7 @@ wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, ope
   Bench box: no plug and no seal needed (under the range roof, Sean Dec 8); its gasket only keeps dust out.
 - Box, lid and gasket outside corners rounded r5; corner blocks' inside joints to the walls filleted r2 (lid rib
   ends stop short of them) (Sean, Dec 8). Board posts widened to d7 so they print well.
-- Heltec: 4 posts d7 x 8 mm with 1.8 mm pilots (M2) at 14 x 29 mm, centred x 93.2, y 34.5 (moved 2 mm left to clear
+- Heltec: 4 posts d7 x 8 mm with 1.8 mm pilots (M2) at 14 x 29 mm, centered x 93.2, y 34.5 (moved 2 mm left to clear
   the corner block). **Checked on the real board Dec 9 (Sean):** 14 x 29 mm is right; the holes nearest the USB-C are
   17.5 mm from the inside of the USB-C wall, so the posts moved 1.9 mm back (y 20.0 / 49.0); **moved 1 mm further back
   Dec 10 (y 21.0 / 50.0, Sean) to make room for the battery cable plug.** Perfboard: 4 posts d7 x 5 at 38 x 38 mm since Dec 10
@@ -238,7 +238,7 @@ wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, ope
   glue, ~1.5 mm right of the corner blocks.
 - Jack holes and button hole checked good on the printed box (Sean, Dec 9).
 - Bottom wall: 4 jack holes 6.5 mm (1/4 in) in a square, x 49.5/63.5, z 11.5/23.5; USB-C slot 12 x 7 at x 93.2
-  (centre z 11; was 6.5, printed ~6.2, opened to 7 by Sean Dec 9). Top wall: button hole 12.2 (x 95.2), antenna hole 6.5
+  (center z 11; was 6.5, printed ~6.2, opened to 7 by Sean Dec 9). Top wall: button hole 12.2 (x 95.2), antenna hole 6.5
   (x 70.5), both at mid-depth. No solar hole (Sean, Dec 8): drill a 1/4 in hole in the right wall if solar is added. Back: no holes; ears top and bottom at x 28 with 5 mm holes.
 - No thin spot for the GPS: plastic doesn't block it. **GPS clip** (Sean OK'd Dec 9, mockup `docs/img/mock_gps_clip.png`):
   two L rails on the inside of the top wall, slot x 61.7-78.3, lips 0.9 mm over the board edges, 4.05 mm from the
@@ -306,7 +306,7 @@ wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, ope
   power switch of its own, and the LM339 draws ~1.3 mA all the time (an 18650 flat in 2-3 months on the shelf).
   The switch also sits between the battery and the Heltec's charger, so charge over USB-C with the switch **on**.
 - LM339 powered from the battery (~3.7-4.2 V), not the board's 3.3 V: at 3.3 V its inputs only work up to ~1.8 V, too
-  tight for the mic signal (centred at ~1.65 V). Its outputs are open-collector, pulled up to 3.3 V, so the S3's pins
+  tight for the mic signal (centered at ~1.65 V). Its outputs are open-collector, pulled up to 3.3 V, so the S3's pins
   stay safe.
 
 - **Battery life, estimated (Dec 8, measure in the bench test):** target unit ~70-90 mA on (CPU awake to listen,
@@ -358,12 +358,12 @@ mic signal UP (bench test confirms): mic on each comparator's - input, pot on it
   stays LOW tells a crack (short) from a muzzle blast (long; threshold 400 us, to tune at the range). Window 8 ms
   after the first edge, then 40 ms lockout, timed from the event in `capture.cpp` (so the mics listen again while
   the hit is being sent and the muzzle blast is still caught; changed Dec 9 after the shot simulator found blasts
-  lost). Muzzle blasts are recognised (long pulses) and ignored: not sent to the bench (Sean, Dec 9: GPS gives the
+  lost). Muzzle blasts are recognized (long pulses) and ignored: not sent to the bench (Sean, Dec 9: GPS gives the
   time of flight, and the blast isn't reliable at distance, suppressed or beside other shooters).
 - **Solver** (`solver.cpp`, same maths as `docs/sim/`): float grid start +/- 4 m, then Gauss-Newton from the best 4
   grid points and from each mic's own spot (hits within ~2 in of a mic sat on a crease and the single-start solver
   got them wrong by up to 5 in; found by the Mac test `firmware/SnaprTarget/test/solver_test.cpp`). With 3 mics a far
-  miss has two exact answers: it takes the one nearer the centre. Uses the frame lean and the bullet's descent angle.
+  miss has two exact answers: it takes the one nearer the center. Uses the frame lean and the bullet's descent angle.
 - **Tilt** (`tilt.cpp`): MPU-6050 at 500 Hz in its own task, gyro + accelerometer blended, 0.5 s history so each shot
   gets the tilt at its instant; sway over 4 s. `zero` command (or config packet) stores "up" with the frame plumb.
   Assumes the board sits in the slot with its X axis pointing at the back wall (check: lean the frame back, the lean
@@ -401,13 +401,13 @@ Sheet: 2 1/2 in squares cut off its corners to clear the fittings. All four guid
 v1 (3 x 3 ft, OK'd by Sean Dec 9) changed the same day to **v2: 24 in wide x 36 in tall** (Sean: a 2 x 3 ft plastic
 sheet zip-tied straight to the pipes; 11 x 17 paper; 100 yd for now). Simulated (`snapr_sim --frame 24 36`): every hit
 within 0.06 in at 100 yd, same as 3 x 3. **Sean OK'd v2 Dec 9.**
-PVC frame on the printed fittings already modelled (`docs/cad/pvc/`): 2 elbows on top, 2 Ts at the bottom.
-- Mics 24 in (610 mm) across and 36 in (914 mm) up and down, pipe centre to centre. In Range Book / `SET`: w=610
-  h=914 (measure the real ones). Bottom pipe 30 in up, centre 48 in up (slide the Ts to change it). Uprights run in
+PVC frame on the printed fittings already modeled (`docs/cad/pvc/`): 2 elbows on top, 2 Ts at the bottom.
+- Mics 24 in (610 mm) across and 36 in (914 mm) up and down, pipe center to center. In Range Book / `SET`: w=610
+  h=914 (measure the real ones). Bottom pipe 30 in up, center 48 in up (slide the Ts to change it). Uprights run in
   one piece from the feet, through the Ts, into the elbows.
 - Feet: a store-bought 1" T at the bottom of each upright with two 10 in legs (front and back), dry-fitted, a sandbag
   on each back leg. Where stakes are allowed, 1/2" rebar inside the uprights instead.
-- The 2 x 3 ft plastic sheet is zip-tied behind all four pipes (its edges land on the pipe centres; holes ~1 in in
+- The 2 x 3 ft plastic sheet is zip-tied behind all four pipes (its edges land on the pipe centers; holes ~1 in in
   from each edge clear the pipe), ~1 in behind the mics. Paper (11 x 17) in the middle: 6.5 in clear of each upright.
   Sheet in FRONT also works (Sean will do this, Dec 10; guide stays "behind"): cut the corners away so no pod is
   covered (a sheet over a sound hole muffles the crack). Paper depth doesn't matter: 1.5 in in front or behind the
@@ -432,6 +432,9 @@ PVC frame on the printed fittings already modelled (`docs/cad/pvc/`): 2 elbows o
     top edge of the T's block = **36 in (914 mm)**. The pod and its cover are flush with the block top (pod side moved in 1 mm Dec 9).
   - Check: outside edge of one top elbow block to the other = 25 3/4 in (655 mm); same at the bottom Ts.
 - Set up: square it by the diagonals; `ZERO` once at home with the frame plumb (saved in flash; again only if the box moves on the frame; frame guide section 10, Dec 10); at the range just about plumb (lean is measured); type in the real width and height.
+- **Other frame sizes (Dec 12, Sean):** cross pipes = W - 41 mm (1 5/8 in), uprights = H + 28 in (bottom pipe ~30 in
+  up), mark = H + 2 mm down from the top, legs 10 in. Table for 18 x 24 to 48 x 72 in the frame guide ("Other frame
+  sizes", `_cuts()` in make_frame_doc_v2.py); a calculator popup for Range Book's SNAPR page is mocked up, waiting for Sean.
 - Wood option (corner caps, `docs/cad/wood/`) stays for frames built from lumber or a range's own stand.
 
 ## Shot simulator (Dec 9, `firmware/sim`)
@@ -470,13 +473,13 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   only when Sean says so).
 
 ## Ideas for later (Dec 11, Sean; not built)
-- **Marker caps for odd targets** (OK'd by Sean Dec 11; modelled Dec 11 in `docs/cad/marker/`: four .sc files,
+- **Marker caps for odd targets** (OK'd by Sean Dec 11; modeled Dec 11 in `docs/cad/marker/`: four .sc files,
   `print_marker_cap_N_2color.3mf` plus white/black STLs, picture `docs/img/cad_marker_cap.png`, made by
-  `make_marker_cap.py`; each print file's face decoded as its own tag id, centred; prints face down on textured PEI
+  `make_marker_cap.py`; each print file's face decoded as its own tag id, centered; prints face down on textured PEI
   (matte); not printed yet; mockup `docs/img/mock_marker_cap.png`, script `docs/mockup_marker_cap.py`): for
   mics added to an existing target (long-range steel can be 6 x 6 ft and not square); the PVC frame doesn't need it.
   Four reusable 75 mm caps, white face with a black AprilTag 36h11 (ids 1-4), 2-color matte print, socket 14.2 mm
-  (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag centre = mic centre; big number on
+  (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag center = mic center; big number on
   the back. Use: caps on, tape mic 1 to mic 2 (sets the scale: a letter-size sheet is too small a baseline for 6 ft),
   one straight-on photo, as close as still fits all four caps, the app finds the four tags and works out the
   positions, caps off.
@@ -537,7 +540,7 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
 - Frame design, sensor protection, how the target unit mounts.
 - Bench mic vs BLIPR's trigger for the shot time (first build: mic; add-on: BLIPR).
 
-## Bench (receiver) box v1 (Dec 8; mockup, then modelled in SolidCraft)
+## Bench (receiver) box v1 (Dec 8; mockup, then modeled in SolidCraft)
 - Picture: `docs/img/mock_bench_box.png` (script `docs/mockup_pictures.py bench`). About 102 x 71 x 32 mm, lies flat
   on the bench beside BLIPR, lid up so the GPS (stuck under the lid) sees the sky.
 - Inside: the ordered 2000 mAh flat LiPo (52 x 34 x 10, taped down) instead of an 18650; Heltec V4 on 4 posts,
@@ -583,7 +586,7 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   wires solder underneath (both boxes).
 - **TPU feet** (Sean, Dec 8): four black TPU feet, d12.5 x 4 with an r1 round on the bottom edge
   (`print_bench_foot_TPU_x4.stl`, print 4, flat top down), pressed into d12.4 x 0.5 mm pockets in the bottom
-  corners (centres 10 mm in from the sides); 3.5 mm stand-off. They damp recoil and bench knocks so the glued-in
+  corners (centers 10 mm in from the sides); 3.5 mm stand-off. They damp recoil and bench knocks so the glued-in
   mic isn't jolted into a false trigger, and stop the box creeping (keeps the muzzle distance the same).
 
 ## LoRa antennas (Sean, Dec 8)
@@ -630,7 +633,7 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
 - `docs/cad/box/snapr_box_bracket.sc` (+ .step, `print_box_bracket.stl`), mockup picture `docs/img/mock_box_bracket.png`.
 - Plate 5 mm (36 x 123 strip + two ear tabs) that the box's two ears bolt to (M4, holes 107 mm apart, 30.5 mm off the
   pipe line so the nuts clear the saddle); three 14 mm saddle pads with a 33.8 mm groove sit on the 1" PVC upright;
-  a 5.5 x 3 mm zip-tie slot through each pad. Box sits centred on the pipe. Prints plate down, no supports. ~35 cm3; Sean's slicer says ~22 g. Replaces the hose clamps;
+  a 5.5 x 3 mm zip-tie slot through each pad. Box sits centered on the pipe. Prints plate down, no supports. ~35 cm3; Sean's slicer says ~22 g. Replaces the hose clamps;
   M4 x 16 bolts box to bracket. Picture `docs/img/cad_box_bracket.png` (scratchpad render script).
 - **Dec 10 (Sean): both boards bigger + Heltec 1 mm back.** Target box: lower perf posts y 43.5 -> 35.5. Bench box:
   perf posts to x 74.5/93.9, y 23.9/56.0. Both boxes: Heltec posts y 20/49 -> 21/50 (1 mm away from the USB-C wall,
@@ -641,5 +644,5 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   OK'd): box 3 mm taller (26.5 -> 29.5; corner blocks 27, inserts from z 23.5; gasket, lid, ribs and lettering up 3 mm;
   closed ~35 mm), button unchanged at z 18.5 (now 4.9 mm below the rim), and the lid's left rib has a gap at
   y 22-43 over the button (two pieces, y 13-22 and 43-58). Lid screws, inserts and gasket unchanged (gasket file not
-  re-exported). The nut reaches ~8 mm below the button's centre, so the LiPo sits ~4 mm off the left wall (guide says so).
+  re-exported). The nut reaches ~8 mm below the button's center, so the LiPo sits ~4 mm off the left wall (guide says so).
   Box and lid need printing again; gasket and feet don't.

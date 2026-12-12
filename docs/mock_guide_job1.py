@@ -90,7 +90,7 @@ def connect_picture():
     p.text((2115, 236), "with the tiny white plug.", 28, fill=GREY, anchor="mm")
     p.text((2115, 272), "Leave it unplugged.", 28, fill=GREY, anchor="mm")
 
-    wires = [  # number, points, colour, badge position, where the colour name goes
+    wires = [  # number, points, color, badge position, where the color name goes
         (1, [(440, 350), (640, 350)], RED, (540, 350), "above"),
         (2, [(1030, 350), (1262, 350)], RED, (1146, 350), "above"),
         (3, [(1030, 470), (1262, 470)], RED, (1146, 470), "above"),
@@ -142,7 +142,7 @@ def board_picture():
     d = p.d
 
     def on_board(xy, s, n, b=False, fill=INK, anchor="mm"):
-        """Text with a board-coloured patch behind it, so holes don't show through the letters."""
+        """Text with a board-colored patch behind it, so holes don't show through the letters."""
         x0, y0, x1, y1 = d.textbbox(xy, s, font=F(n, b), anchor=anchor)
         d.rectangle([x0 - 8, y0 - 5, x1 + 8, y1 + 5], fill=BOARD)
         p.text(xy, s, n, b, fill, anchor)
@@ -185,7 +185,7 @@ def board_picture():
     on_board((hx(15) + 20, hy(11.5)), "to row 12", 26, True, (190, 100, 0), "lm")
     on_board((hx(9.6), hy(15.5)), "GND rail: row 17, holes 4 to 14", 36, True, INK)
 
-    # where each wire lands: (number, point on the rail, which way it leaves, label, colour, label side)
+    # where each wire lands: (number, point on the rail, which way it leaves, label, color, label side)
     top, bot, rgt = BY - 126, BY + BSZ + 70, BX + BSZ + 80
     lands = [
         (3, (hx(7), hy(1)), "up", "from button +", RED, "rm"),
@@ -216,7 +216,7 @@ def board_picture():
             p.text((x + (46 if anc == "lm" else -46), by), label, 36, True, anchor=anc)
     p.text((50, 1600), "The numbers count holes from the top left corner.  Dashed outlines: parts you add in later jobs.",
            30, fill=GREY)
-    p.text((50, 1646), "Grey circles: the box's posts sit under the corners, keep those holes free.", 30, fill=GREY)
+    p.text((50, 1646), "Gray circles: the box's posts sit under the corners, keep those holes free.", 30, fill=GREY)
     out = IMG / "mock_guide_job1_board.png"
     p.im.save(out)
     return out

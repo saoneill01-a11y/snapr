@@ -262,7 +262,7 @@ JOBS = [
                 "Cover on: the mic pokes into the cover's round hole. Four M3 x 6 mm screws.",
                 "A dab of hot glue or silicone where the cable comes in.",
                 "Label each plug with its mic number."],
-         check=["Each mic shows in the middle of its cover's 4 mm sound hole", "All four plugs labelled 1 to 4",
+         check=["Each mic shows in the middle of its cover's 4 mm sound hole", "All four plugs labeled 1 to 4",
                 "Each cable sealed where it enters its fitting"]),
     dict(title="Job 5: Mark the uprights", add="You do: one line on each upright, where the bottom of the T goes.",
          pic=IMG / "frame_marking.png", w=3.0,
@@ -371,6 +371,59 @@ steps(["Stand the frame square to your bench, so you look straight at it. A sand
 sub("Check")
 checkbox_list(["Frame square to the bench", "Sandbags on both back legs", "Box on, all four plugs in",
                "SET sent with your w and h"])
+
+# ---------------------------------------------------------------- other sizes
+def _frac(inch):
+    """Inches to the nearest 1/16, like a tape measure: 22 3/8."""
+    import math
+    s = round(inch * 16)
+    w, f = divmod(s, 16)
+    if f == 0:
+        return f"{w}"
+    g = math.gcd(f, 16)
+    return f"{w} {f // g}/{16 // g}"
+
+
+def _cuts(W, H):
+    """Cut sizes for a frame W x H in (mic to mic, pipe center to pipe center), bottom pipe 30 in up.
+    Same rules as the 24 x 36 frame: cross pipes W - 41 mm, uprights H + 28 in, mark H + 2 mm down from the top."""
+    import math
+    hor = (W * 25.4 - 41) / 25.4
+    up = H + 28
+    mark = (H * 25.4 + 2) / 25.4
+    sticks = []                                   # 10 ft sticks, 1/8 in per saw cut, biggest pieces first
+    for p in sorted([hor, hor, up, up, 10, 10, 10, 10], reverse=True):
+        for s in sticks:
+            if sum(s) + len(s) * 0.125 + p <= 120:
+                s.append(p)
+                break
+        else:
+            sticks.append([p])
+    return [f"{W} x {H}", f"{_frac(hor)} in ({round(hor * 25.4)} mm)", f"{_frac(up)} in",
+            f"{_frac(mark)} in ({round(mark * 25.4)} mm)", f"{_frac(math.hypot(W, H))} in", str(len(sticks)),
+            f"w={round(W * 25.4)}  h={round(H * 25.4)}"]
+
+
+doc.add_heading("Other frame sizes", 1).paragraph_format.page_break_before = True
+para("Frame size is mic to mic, pipe center to pipe center, width first. This guide builds a 24 x 36 in frame. The same fittings make any size: only the pipe lengths change. Pick the "
+     "size by the plastic sheet you want to hang (its edges land on the pipe centers), then cut by this table. The "
+     "jobs are the same; just use these numbers in place of the 24 x 36 ones.")
+table([["Frame W x H (in)", "Top and bottom pipes, 2", "Uprights, 2", "Mark from the top",
+        "Diagonal", "10 ft sticks", "Type in (mm)"]] +
+      [_cuts(W, H) for W, H in ((18, 24), (24, 24), (24, 36), (36, 36), (36, 48), (48, 48), (48, 72))],
+      [0.85, 1.25, 0.95, 1.25, 0.9, 0.75, 0.95])
+sub("For any other size")
+steps([("Top and bottom pipes: ", "the width minus 1 5/8 in (41 mm)."),
+       ("Uprights: ", "the height plus 28 in. That keeps the bottom pipe about 30 in off the ground; add or take "
+        "off length to raise or lower the whole frame (the mark stays the same)."),
+       ("Mark: ", "the height plus 1/16 in (2 mm), measured down from the upright's top end."),
+       ("Feet legs: ", "always 10 in, four of them."),
+       ("Diagonals: ", "both the same when the frame is square."),
+       ("10 ft sticks: ", "how many to buy, with all the pieces laid out end to end (1/8 in allowed per saw cut).")],
+      style="List Bullet")
+tip("A single pipe can't be longer than the 10 ft stick, so keep the frame under about 7 1/2 ft tall and 10 ft "
+    "wide. Bigger frames are fine for SNAPR, but they stand taller and catch more wind: use more sandbags.",
+    label="Biggest size: ")
 
 # ---------------------------------------------------------------- why
 doc.add_heading("Why it's done this way", 1).paragraph_format.page_break_before = True

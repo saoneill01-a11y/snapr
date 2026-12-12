@@ -27,7 +27,7 @@ the bench, plus BLIPR's muzzle velocity, it also gets the time of flight, the di
 Related: [BLIPR](https://github.com/saoneill01-a11y/rangebook-blipr) (radar chronograph) and
 [Range Book](https://github.com/saoneill01-a11y/rangebook) (the app).
 
-## Licence
+## License
 
 GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)), the same as BLIPR and Range Book. It covers the
 firmware, simulator, CAD, pictures and documentation.

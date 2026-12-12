@@ -36,7 +36,7 @@ BTN = {"C": (382, 50), "-": (382, 82), "NO": (478, 50), "+": (478, 82)}
 SOCK_RED, SOCK_BLK = (HX, 930), (HX, 948)     # battery socket: on the back, by the USB-C
 RAIL_GNDV = 296                                # the GND rail also runs down the left edge
 
-# ---- the wires, job by job: (points, colour, junction dots) ----
+# ---- the wires, job by job: (points, color, junction dots) ----
 JOBS = [
     ("Job 1: Power", "Battery, lit button, the three rails and the Heltec's power. Leave the chip out of its socket for now.", [
         ([BAT_RED, (320, 40), (320, 50), BTN["C"]], RED, []),

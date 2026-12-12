@@ -134,7 +134,7 @@ def fig_maps(v_fps=2600):
         ax.set_title(f"{size} ft frame", fontsize=13)
         ax.set_aspect("equal")
         ax.set_xlabel("feet")
-        print(f"map {size} ft: centre {E[12, 12]:.3f} in, paper corner "
+        print(f"map {size} ft: center {E[12, 12]:.3f} in, paper corner "
               f"{error_at(mics, (p[0] * FT, p[1] * FT), BASE, v_fps, 400)[0]:.3f} in")
     axs[0].set_ylabel("feet")
     cb = fig.colorbar(cs, ax=axs, shrink=0.85, pad=0.02)
@@ -158,7 +158,7 @@ def fig_misses(v_fps=2600):
                 print(f"misses {size} ft:", " ".join(f"{d}ft:{v:.2f}" for d, v in zip(dist_ft, e)))
     ax.set_yscale("log")
     ax.set_ylim(0.1, 100)
-    ax.set_xlabel("how far the bullet passed from the frame centre (feet)")
+    ax.set_xlabel("how far the bullet passed from the frame center (feet)")
     ax.set_ylabel("95 % error (inches)")
     ax.grid(True, which="both", alpha=0.3)
     ax.legend()
@@ -201,13 +201,13 @@ def tables():
         cfg = {k: 0.0 for k in BASE}
         cfg["tilt_deg"] = ang
         row = [error_at(mics, (x * IN, y * IN), cfg, 2600, 20)[1] for x, y in [(0, 0), (4, 3), (12, 12), (60, 0)]]
-        print(f"  {ang:>4} deg: " + "  ".join(f"{v:.2f}" for v in row) + "   (centre, 4/3 in, 12/12 in, 5 ft right)")
-    print("\nAmmo, 3 ft frame, realistic errors: 95 % error at centre / 4,3 in / paper corner / 2 ft out / 5 ft out")
+        print(f"  {ang:>4} deg: " + "  ".join(f"{v:.2f}" for v in row) + "   (center, 4/3 in, 12/12 in, 5 ft right)")
+    print("\nAmmo, 3 ft frame, realistic errors: 95 % error at center / 4,3 in / paper corner / 2 ft out / 5 ft out")
     for name, (v, _) in AMMO.items():
         row = [error_at(mics, (x * IN, y * IN), BASE, v, 400)[0] for x, y in
                [(0, 0), (4, 3), (4.25, 5.5), (24, 0), (60, 0)]]
         print(f"  {name:18s} " + "  ".join(f"{e:.2f}" for e in row))
-    print("\nSolve methods, 3 ft frame, .308 100 yd: 95 % error at centre / 4,3 in / paper corner / 2 ft / 5 ft out")
+    print("\nSolve methods, 3 ft frame, .308 100 yd: 95 % error at center / 4,3 in / paper corner / 2 ft / 5 ft out")
     for label, kw in [("known speed, 4 mics", {}), ("speed from mics (no)", {"free_k": True}),
                       ("known speed, mic 4 dead", {"use": [0, 1, 2]}), ("known speed, mic 1 dead", {"use": [1, 2, 3]})]:
         row = [error_at(mics, (x * IN, y * IN), BASE, 2600, 400, **kw)[0] for x, y in
@@ -240,7 +240,7 @@ def check_convergence(n=3000):
     print(f"\nConvergence: start-point search gave a different answer in {differ} of {n} random hits out to 10 ft")
     for lo, hi in [(0, 1), (1, 2), (2, 3), (3, 5), (5, 7), (7, 10)]:
         sel = (R[:, 0] >= lo) & (R[:, 0] < hi)
-        print(f"  {lo}-{hi} ft from centre: 95 % error {np.percentile(R[sel, 1], 95):.2f} in, "
+        print(f"  {lo}-{hi} ft from center: 95 % error {np.percentile(R[sel, 1], 95):.2f} in, "
               f"median {np.median(R[sel, 1]):.2f} in")
 
 

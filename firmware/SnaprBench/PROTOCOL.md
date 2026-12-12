@@ -18,9 +18,9 @@ The radio link between the bench box and the target box is in `../SnaprTarget/PR
 {"n":12,"x":-31,"y":48,"m":15,"f":1.8,"bad":0,"m3":0,"ln":0.42,"rl":-0.10,"sw":0.3,"dt":[0.00,212.25,388.50,601.75],"pw":95,"tof":131250,"s":12,"b":"1a2b3c4d"}
 ```
 - `n` hit number since the bench box was switched on, `b` its boot id: hits are unique by (`b`, `n`).
-- `x`, `y` mm from the frame centre where the bullet crossed, x right, y up as the shooter sees it. The frame's
+- `x`, `y` mm from the frame center where the bullet crossed, x right, y up as the shooter sees it. The frame's
   roll and the calibration-shot offset are NOT taken out: Range Book does that.
-- `m` mics that heard it (bits, 15 = all four), `f` fit (us; small is good), `bad` 1 = poor fit (show it greyed),
+- `m` mics that heard it (bits, 15 = all four), `f` fit (us; small is good), `bad` 1 = poor fit (show it grayed),
   `m3` 1 = only 3 mics (less sure, especially for misses), `ln`/`rl`/`sw` frame lean, roll and sway (deg),
   `dt` each mic's arrival after the first (us, `null` = didn't hear it), `pw` comparator pulse (us).
 - `tof` time of flight (us) from the bench mic's shot `s` to the bullet crossing the frame, both on GPS time.
@@ -35,7 +35,7 @@ The radio link between the bench box and the target box is in `../SnaprTarget/PR
 {"n":12,"gs":51234,"gus":482113,"pw":2400,"b":"1a2b3c4d"}
 ```
 `n` bench shot number, `gs`/`gus` GPS time (UTC second of the day, us into it; missing without a GPS fix), `pw`
-comparator pulse (us). Every loud bang counts, including a neighbour's shot: Range Book matches against BLIPR.
+comparator pulse (us). Every loud bang counts, including a neighbor's shot: Range Book matches against BLIPR.
 
 ## Status
 ```json
@@ -52,9 +52,9 @@ After a `SET`/`ZERO`, Status also sends `{"cfg":"ok"}` or `{"cfg":"no answer"}` 
 ## Commands
 | Command | Effect |
 |---|---|
-| `SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8` | any of these, sent to the target by radio and kept in its flash: frame mic spacing (mm, centre to centre), air temp (C), bullet speed AT THE TARGET (fps, from BLIPR's speed and the BC), bullet's descent angle (deg), ignore hits farther than this from the centre (ft, 0 = no limit) |
+| `SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8` | any of these, sent to the target by radio and kept in its flash: frame mic spacing (mm, center to center), air temp (C), bullet speed AT THE TARGET (fps, from BLIPR's speed and the BC), bullet's descent angle (deg), ignore hits farther than this from the center (ft, 0 = no limit) |
 | `ZERO` | the frame is plumb now: the target stores its tilt zero |
-| `MICS x1 y1 x2 y2 x3 y3 x4 y4` / `MICS OFF` | mic positions measured from a photo (fw 0.3.0, Dec 11; Range Book's marker caps): mm from the frame centre, x right, y up as seen from the bench, mic 1 to 4 (1 top left, 2 top right, 3 bottom left, 4 bottom right). Sent to the target by radio (packet 'M', answered by `{"cfg":...}`) and kept in its flash; the target then solves with these instead of the `w` x `h` rectangle (`w`/`h` are kept but not used). `MICS OFF` goes back to the rectangle. The target's status says which: `"mics":1` = from a photo |
+| `MICS x1 y1 x2 y2 x3 y3 x4 y4` / `MICS OFF` | mic positions measured from a photo (fw 0.3.0, Dec 11; Range Book's marker caps): mm from the frame center, x right, y up as seen from the bench, mic 1 to 4 (1 top left, 2 top right, 3 bottom left, 4 bottom right). Sent to the target by radio (packet 'M', answered by `{"cfg":...}`) and kept in its flash; the target then solves with these instead of the `w` x `h` rectangle (`w`/`h` are kept but not used). `MICS OFF` goes back to the rectangle. The target's status says which: `"mics":1` = from a photo |
 | `CRACK UP` / `CRACK DOWN` | which way the mics' signal jumps on a crack (fw 0.2.0, Dec 10). Sets this box and sends it to the target (config command 2/3, answered by `{"cfg":...}`); both keep it in flash. UP (default): every pot set a little ABOVE its mic's rest level. DOWN: a little BELOW. Same wiring either way |
 | `PAIR 3` | pair id (the target's must match: `pair 3` on its USB) |
 | `STATUS` | send status now |

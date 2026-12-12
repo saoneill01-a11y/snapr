@@ -268,7 +268,7 @@ steps(["Count 10 x 15 holes on the perfboard (10 across, 15 front to back). Scor
        "25 x 38 mm.",
        "Drill a 2 mm hole 3 mm in from each corner (the holes end up about 19.5 x 32 mm apart: the box's four posts). "
        "Hold the board on the posts before you solder anything, to check.",
-       "Keep the holes inside the grey circles (round each corner hole) free: the posts sit under them.",
+       "Keep the holes inside the gray circles (round each corner hole) free: the posts sit under them.",
        "Lay the socket and the pot in their places (pictures in jobs 1 and 2) before you solder anything, to check "
        "they fit."])
 tip("Same wiring either way. The box starts set for UP. If the crack turns out to go DOWN, you change one setting (CRACK DOWN) and set the level a little BELOW rest instead of above. No rewiring.", label="UP or DOWN: ")
@@ -321,7 +321,7 @@ JOBS = [
                 "Socket pins 6, 7, 8, 9, 10, 11 and 12 to the GND rail: all beep",
                 "Socket pin 3 to the BAT+ rail: beep",
                 "Socket pins 1, 2, 4, 5, 13 and 14 to the GND rail: no beep",
-                "No solder bridges between neighbouring socket pins (look with a light)"]),
+                "No solder bridges between neighboring socket pins (look with a light)"]),
     dict(title="Job 2: The trigger-level pot",
          add="You add: the pot that sets the trigger level. Every wire in this job is underneath.",
          rows=[(1, "Pot back leg", "3V3 rail (straight back, to row 4)", ORANGE, U),

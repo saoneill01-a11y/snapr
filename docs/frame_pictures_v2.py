@@ -54,7 +54,7 @@ def callout(p, n, part_xy, lab_xy, text, side="l"):
 def parts():
     S = 21                                     # px per inch
     p = Pic(2400, 1800)
-    XL, XR, YT = 840, 840 + 24 * S, 170        # pipe centre lines (the mic points)
+    XL, XR, YT = 840, 840 + 24 * S, 170        # pipe center lines (the mic points)
     YB = YT + 36 * S
     YG = YT + 64 * S + 40                      # ground
     # sheet behind (corners cut 2 1/2 in)

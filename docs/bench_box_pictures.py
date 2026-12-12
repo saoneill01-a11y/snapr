@@ -219,7 +219,7 @@ def picture(job_index, everything=False):
         for pts, col, dots in JOBS[j][2]:
             p.wire(pts, col, dots, dim)
     p.finish_pads()
-    p.text(48, 1100, "Solid = wire on top.  Dashed = bare wire underneath (copper side).  Grey circles: posts under "
+    p.text(48, 1100, "Solid = wire on top.  Dashed = bare wire underneath (copper side).  Gray circles: posts under "
                      "the corner screws, keep those holes free.", 11, fill=(70, 70, 70), anchor="lm")
     IMG.mkdir(parents=True, exist_ok=True)
     out = IMG / ("benchbox_all.png" if everything else f"benchbox_job{job_index + 1}.png")

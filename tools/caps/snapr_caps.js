@@ -1,8 +1,8 @@
 /* SNAPR marker caps: find caps 1-4 in a photo and work out where the four mics are. No libraries.
-   Each cap is a 75 mm white plate with a black AprilTag 36h11 (ids 1-4), 60 mm across the black square, centred on its
-   mic (snapr/docs/cad/marker). Steps: grey picture -> dark blobs -> four-cornered ones -> read the 6 x 6 code -> each
+   Each cap is a 75 mm white plate with a black AprilTag 36h11 (ids 1-4), 60 mm across the black square, centered on its
+   mic (snapr/docs/cad/marker). Steps: gray picture -> dark blobs -> four-cornered ones -> read the 6 x 6 code -> each
    edge measured to a fraction of a pixel -> the target's plane found from all 16 corners together (the camera may be a
-   little off straight-on) -> the four centres, scaled by the tape measurement (mic 1 to mic 2) if given.
+   little off straight-on) -> the four centers, scaled by the tape measurement (mic 1 to mic 2) if given.
    Positions come out in mm from the middle of the four mics, x right and y up as seen from the bench: what the SNAPR
    target's MICS command takes. Same code in Range Book (Tools > SNAPR) and in snapr/tools/caps (tests). */
 const SNAPR_CAPS = (function () {
@@ -274,7 +274,7 @@ const SNAPR_CAPS = (function () {
     tags.forEach(t => { T[t.id] = t; });
     const missing = [1, 2, 3, 4].filter(i => !T[i]);
     if (missing.length) return { ok: false, err: "Cap" + (missing.length > 1 ? "s " : " ") + missing.join(", ") + (missing.length > 1 ? " weren't" : " wasn't") + " found in the photo." };
-    // image points normalised (centre, unit spread) for a well-behaved solve; plane in units of 100 mm
+    // image points normalized (center, unit spread) for a well-behaved solve; plane in units of 100 mm
     let mx = 0, my = 0, sp = 0;
     tags.forEach(t => t.corners.forEach(p => { mx += p[0]; my += p[1]; }));
     mx /= 16; my /= 16;
@@ -338,7 +338,7 @@ const SNAPR_CAPS = (function () {
       if (!improved) break;
     }
     const rmsPx = Math.sqrt(cost / r.length) * sp;
-    // the caps' centres on the plane, mm
+    // the caps' centers on the plane, mm
     let P = [[0, 0]];
     for (const id of [2, 3, 4]) P.push([v[8 + 3 * (id - 2)] * U, v[9 + 3 * (id - 2)] * U]);
     // the frame's own axes: x from the left pair to the right pair, y from the bottom pair to the top pair

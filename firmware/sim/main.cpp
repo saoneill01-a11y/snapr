@@ -69,7 +69,7 @@ static void usage() {
 // ---------------------------------------------------------------- truth for each shot
 struct Shot {
   int n;                          // 1, 2, 3 ... (the bench numbers shots the same way)
-  double x, y;                    // where it crosses the frame plane, metres (frame coordinates)
+  double x, y;                    // where it crosses the frame plane, meters (frame coordinates)
   int missing = -1;               // a mic that doesn't hear it (0-3), or -1
   bool expectHit = true;          // false: beyond the 8 ft limit
   const char *note = "";
@@ -125,7 +125,7 @@ static void pulse(sim::Board *b, int pin, double tNs, double widthUs) {
   sim::at((int64_t)up, b, [b, pin, up, off] { sim::pinEdge(b, pin, off, up); });
 }
 
-// where the mics really are, metres: the frame rectangle, or with --mics an odd quad on a ~6 ft target
+// where the mics really are, meters: the frame rectangle, or with --mics an odd quad on a ~6 ft target
 static const double ODD_MM[4][2] = {{-890, 905}, {915, 880}, {-905, -920}, {870, -895}};
 static void micLayout(double m[4][2]) {
   const double W = O.frameMm / 1000, H = O.frameHMm / 1000;
@@ -311,7 +311,7 @@ int main(int argc, char **argv) {
     if (g->tof < 0) fail("shot %d: no time of flight", s.n);
     else {
       worstTof = fmax(worstTof, fabs(g->tof - tofTrue));
-      double tt = tofTol * (1 + hypot(s.x, s.y) / FT);   // a shot far from the centre times less well
+      double tt = tofTol * (1 + hypot(s.x, s.y) / FT);   // a shot far from the center times less well
       if (fabs(g->tof - tofTrue) > tt) fail("shot %d: time of flight %.1f us off", s.n, g->tof - tofTrue);
     }
     if (s.missing >= 0 && (int)g->m == 15) fail("shot %d: says all 4 mics heard it", s.n);

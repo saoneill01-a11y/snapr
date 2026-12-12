@@ -182,7 +182,7 @@ static void handleEvent(const ShotTimes &st) {
   uint32_t took = micros() - t0us;
 
   double distFt = hypot(r.x, r.y) / 0.3048;
-  Serial.printf("  hit: x %+.2f in, y %+.2f in (%.1f ft from centre), fit %.1f us, lean %.1f deg, %lu us to solve\n",
+  Serial.printf("  hit: x %+.2f in, y %+.2f in (%.1f ft from center), fit %.1f us, lean %.1f deg, %lu us to solve\n",
                 r.x / 0.0254, r.y / 0.0254, distFt, r.rmsUs, tl.leanDeg, (unsigned long)took);
   if (!r.ok) { Serial.println("  ignored: solver did not settle"); return; }
   if (settings.limitFt > 0 && distFt > settings.limitFt) { Serial.println("  ignored: beyond the distance limit"); return; }
@@ -291,7 +291,7 @@ static void showSettings() {
                 settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
                 settings.descentDeg, settings.limitFt);
   if (micPos.on)
-    Serial.printf("mics from a photo (mm from the centre, x right, y up): 1 (%.0f, %.0f)  2 (%.0f, %.0f)  3 (%.0f, %.0f)  4 (%.0f, %.0f); the frame size isn't used\n",
+    Serial.printf("mics from a photo (mm from the center, x right, y up): 1 (%.0f, %.0f)  2 (%.0f, %.0f)  3 (%.0f, %.0f)  4 (%.0f, %.0f); the frame size isn't used\n",
                   micPos.xy[0][0], micPos.xy[0][1], micPos.xy[1][0], micPos.xy[1][1], micPos.xy[2][0], micPos.xy[2][1],
                   micPos.xy[3][0], micPos.xy[3][1]);
   Serial.printf("tilt: %s%s, lean %.2f deg, roll %.2f deg, sway %.1f deg | GPS %s, %u sats | battery %u mV\n",
@@ -324,10 +324,10 @@ static void command(String s) {
   s.trim();
   float a = 0, b = 0;
   if (s == "help") {
-    Serial.println("show | frame W H (mm, mic centre to centre) | temp C | speed FPS (at the target) | descent DEG");
+    Serial.println("show | frame W H (mm, mic center to center) | temp C | speed FPS (at the target) | descent DEG");
     Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | test X Y (inches) | status");
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
-    Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the centre, x right, y up, from a photo) | mics off (back to the frame)");
+    Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the center, x right, y up, from a photo) | mics off (back to the frame)");
   } else if (s == "show") showSettings();
   else if (s == "mics off") { micPos.on = false; saveMicPos(); showSettings(); }
   else if (s.startsWith("mics ")) {

@@ -217,7 +217,7 @@ steps(["Count 10 x 15 holes on the perfboard (10 across, 15 front to back). Scor
        "25 x 38 mm.",
        "Drill a 2 mm hole 3 mm in from each corner (the holes end up about 19.5 x 32 mm apart: the box's four posts). "
        "Hold the board on the posts before you solder anything, to check.",
-       "Keep the holes inside the grey circles (round each corner hole) free: the posts sit under them."])
+       "Keep the holes inside the gray circles (round each corner hole) free: the posts sit under them."])
 para("The small board is drawn to scale, hole for hole: put each part in the holes shown, counting from a corner. "
      "Lay the socket and the pot in their places before you solder anything, to check they fit. The other parts "
      "are drawn about where they sit in the box.", bold=True)

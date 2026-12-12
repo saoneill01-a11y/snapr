@@ -1,6 +1,6 @@
 """Pictures for the SNAPR target build guide, v2 style (Dec 10): like the NO-SNITCH guide.
 Each job gets up to three pictures with the SAME wire numbers:
-  conn  : what connects to what (boxes, straight coloured wires, big pin names)
+  conn  : what connects to what (boxes, straight colored wires, big pin names)
   top   : the top of the board, large, holes numbered, only this job's wires bright
   under : the copper side, drawn mirrored (as you see it with the board flipped left to right)
 Same wiring and hole positions as remote_pictures.py (17 x 17 hole board, crack UP). Writes img/v2_*.png.
@@ -374,7 +374,7 @@ RAILS = [([(3.65, 1), (12.35, 1)], RED), ([(2, 12.3), (2, 3), (15, 3), (15, 11.3
 GHOST = (45, 38, 28)
 LANDS = {(6, 6), (6, 7), (6, 8), (6, 9), (6, 11), (11, 6), (11, 7), (11, 10), (11, 12)}   # the hole beside a pin
 
-# links underneath, job by job (index 0 = job 1): (number, holes, colour, badge hole)
+# links underneath, job by job (index 0 = job 1): (number, holes, color, badge hole)
 LINKS = {
     3: [(1, [(9, 4), (9, 16)], BLACK, (9, 14.5)), (2, [(10, 8), (9, 8)], BLACK, (11, 8)),
         (4, [(7, 8), (6, 8)], RED, (5.1, 8))],
@@ -389,7 +389,7 @@ LINKS = {
     6: [(1, [(7, 7), (6, 7)], BLUE, (5, 7)), (2, [(7, 6), (6, 6)], YELLOW, (5, 6)),
         (3, [(10, 6), (11, 6)], BLUE, (12, 6)), (4, [(10, 7), (11, 7)], YELLOW, (12, 7))],
 }
-# wires on top, job by job: (number, points in hole units, colour, label, label side, badge hole or None, width)
+# wires on top, job by job: (number, points in hole units, color, label, label side, badge hole or None, width)
 TOPW = {
     1: [(3, [(7, 1), (7, -2.4)], RED, "from button +", "rm", None, 14),
         (2, [(8, 1), (8, -2.4)], RED, "from button NO", "lm", None, 14),
@@ -631,7 +631,7 @@ class Board(Pic):
 
 
 N_TOP = "The numbers count holes: across from the left, rows from the top."
-N_POST = "Grey circles: the box's posts sit under the corners, keep those holes free."
+N_POST = "Gray circles: the box's posts sit under the corners, keep those holes free."
 N_UNDER = "Underneath, as you see it with the board flipped over left to right: hole 1 across is now on the RIGHT."
 N_UNDER2 = "Pale stripes: the rails, on the other side. Small numbers: the socket's pins."
 
