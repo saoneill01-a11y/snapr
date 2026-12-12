@@ -597,8 +597,8 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
     re-exported. Mockup `docs/img/mock_bench_sma.png` (`docs/mockup_bench_sma.py`). The bench box is turned round on
     the bench (Sean Dec 11): mic/USB-C end toward the shooter so the lid lettering reads from behind the bench; the
     mic is omnidirectional and the blast is loud, the extra path is <0.3 ms.
-  - Target box (Sean's idea Dec 11, v2 mockup `docs/img/mock_target_sma.png`, `docs/mockup_target_sma.py`, not in the
-    CAD yet): **right wall**, y 68 (25 mm below the top), z 16 (halfway), between the Heltec's top end and the TR
+  - Target box (Sean's idea Dec 11, v2 mockup `docs/img/mock_target_sma.png`, `docs/mockup_target_sma.py`; **in the
+    CAD Dec 11**, print_box.stl and .step re-exported): **right wall**, y 68 (25 mm below the top), z 16 (halfway), between the Heltec's top end and the TR
     corner block, ~2 mm from the power button's body; checked clear inside (x 103-114.5). The hinged antenna folds up
     or down along the box's side, so edge-on it hides behind the box if the right wall faces downrange. (First idea,
     top wall x 45, dropped.)
