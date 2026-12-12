@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup: PVC frame cut list (Range Book SNAPR page)</title>
+<style>
+:root{--bg:#e2dccf;--surface:#fff;--sunk:#f6f7f4;--fg:#1b201c;--muted:#5b645d;--line:#d3d8d0;--accent:#0e5a61;
+  --accent-soft:#d9ebec;--input:#fff8d6;--input-fg:#1a3fb0;--warn:#a2361a;--pipe:#e9ece6;--pipe-edge:#7f8a80;--fit:#ff8a1f}
+body{margin:0;background:var(--bg);font:15px/1.4 "IBM Plex Sans",system-ui,-apple-system,sans-serif;color:var(--fg);
+  display:flex;gap:28px;padding:24px;align-items:flex-start}
+.ex{width:430px}.ex>h3{margin:0 0 8px;font:600 15px system-ui;color:var(--muted)}
+.dim{background:rgba(0,0,0,.35);border-radius:14px;padding:14px}
+.pop{background:var(--surface);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);overflow:hidden}
+.head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.head h2{margin:0;font:600 22px "Barlow Condensed","Arial Narrow",system-ui;letter-spacing:.3px}
+.x{border:0;background:none;font-size:22px;color:var(--muted)}
+.body{padding:12px 16px 16px}
+.in{display:flex;gap:10px;align-items:flex-end}
+.in label{flex:1;font-size:13px;color:var(--muted)}
+.in input{display:block;width:100%;box-sizing:border-box;margin-top:3px;padding:7px 8px;font:600 18px system-ui;
+  background:var(--input);color:var(--input-fg);border:1px solid var(--line);border-radius:6px}
+.in .x2{padding-bottom:8px;font-weight:600;color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted);margin:6px 0 4px}
+svg{display:block;width:100%;height:auto;background:var(--sunk);border-radius:8px;margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 8px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:3px 4px}
+td{padding:4px;border-bottom:1px solid var(--line)}td.n{font-weight:700;color:var(--accent)}td.l{font-weight:700;white-space:nowrap}
+h4{margin:10px 0 2px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.stick{display:flex;height:24px;border:1px solid var(--pipe-edge);border-radius:4px;overflow:hidden;margin:4px 0;font-size:11.5px}
+.stick div{display:flex;align-items:center;justify-content:center;border-right:2px solid var(--surface);background:var(--accent-soft);white-space:nowrap;overflow:hidden}
+.stick .w{background:repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px);color:var(--muted);border:0}
+.btns{display:flex;gap:8px;margin-top:10px}.btns button{flex:1;padding:9px;border-radius:8px;font:600 14px system-ui;border:1px solid var(--accent)}
+.b1{background:var(--accent);color:#fff}.b2{background:#fff;color:var(--accent)}
+.cap{font-size:12.5px;color:var(--muted);margin-top:8px}
+</style></head><body>
+<div class="ex" id="ex1"><h3>Example 1: 24 x 36 (your frame)</h3></div>
+<div class="ex" id="ex2"><h3>Example 2: 48 x 48</h3></div>
+<script>
+// same rules as the frame guide: cross pipes W - 41 mm, uprights H + bottom - 2 in, mark H + 2 mm from the top, legs 10 in
+function frac(i){const s=Math.round(i*16),w=Math.floor(s/16),f=s%16;if(!f)return w+"";const g=f%8==0?8:f%4==0?4:f%2==0?2:1;return w+" "+f/g+"/"+16/g}
+function cuts(W,H,bot){const hor=(W*25.4-41)/25.4,up=H+bot-2,mark=(H*25.4+2)/25.4,pcs=[];
+  const all=[[hor,"1"],[hor,"2"],[up,"3"],[up,"3"],[10,"4"],[10,"4"],[10,"4"],[10,"4"]].sort((a,b)=>b[0]-a[0]),st=[];
+  for(const p of all){let s=st.find(s=>s.reduce((a,q)=>a+q[0],0)+s.length*.125+p[0]<=120);if(!s){s=[];st.push(s)}s.push(p)}
+  return{hor,up,mark,st,diag:Math.hypot(W,H),out:(W*25.4+45)/25.4}}
+function draw(W,H,bot,c){
+  // the frame to scale, uprights to the ground, feet seen end-on; pipe 1.315 in wide
+  const S=Math.min(250/(W+20),300/(H+bot+8)),pw=1.315*S,X0=200-W*S/2,X1=200+W*S/2,Yt=24,Yb=Yt+H*S,Yg=Yb+(bot-2)*S+1.6*S+8;
+  let g=`<svg viewBox="0 0 400 ${Yg+26}">`;
+  const pipe=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--pipe)" stroke="var(--pipe-edge)"/>`;
+  g+=`<line x1="20" x2="380" y1="${Yg}" y2="${Yg}" stroke="#9a8f78" stroke-width="2"/>`;
+  g+=pipe(X0-pw/2,Yt,pw,Yg-10-Yt)+pipe(X1-pw/2,Yt,pw,Yg-10-Yt);                       // uprights (3)
+  g+=pipe(X0,Yt-pw/2,X1-X0,pw)+pipe(X0,Yb-pw/2,X1-X0,pw);                             // pipes 1, 2
+  for(const x of[X0,X1])g+=`<rect x="${x-14}" y="${Yg-12}" width="28" height="10" rx="2" fill="var(--pipe)" stroke="var(--pipe-edge)"/>`; // feet
+  const fit=(x,y,n)=>`<rect x="${x-9}" y="${y-9}" width="18" height="18" rx="3" fill="var(--fit)"/><text x="${x}" y="${y+4}" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${n}</text>`;
+  g+=fit(X0,Yt,1)+fit(X1,Yt,2)+fit(X0,Yb,3)+fit(X1,Yb,4);
+  const tag=(x,y,t,a="middle",col="var(--fg)")=>`<text x="${x}" y="${y}" font-size="12.5" font-weight="700" text-anchor="${a}" fill="${col}">${t}</text>`;
+  const num=(x,y,n)=>`<circle cx="${x}" cy="${y}" r="8" fill="var(--accent)"/><text x="${x}" y="${y+4}" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${n}</text>`;
+  g+=num(200-36,Yt-14,1)+tag(200-24,Yt-10,frac(c.hor)+" in","start");
+  g+=num(200-36,Yb-14,2)+tag(200-24,Yb-10,frac(c.hor)+" in","start");
+  // upright length (right side) and the mark (left side)
+  const xr=X1+22;g+=`<line x1="${xr}" x2="${xr}" y1="${Yt}" y2="${Yg-10}" stroke="var(--accent)" marker-start="url(#a)" marker-end="url(#a)"/>`;
+  g+=num(xr+14,(Yt+Yg)/2-14,3)+tag(xr+6,(Yt+Yg)/2+8,frac(c.up)+" in","start");
+  const xl=X0-22,ym=Yb+9;g+=`<line x1="${X0-pw/2-3}" x2="${X0+pw/2+3}" y1="${ym}" y2="${ym}" stroke="var(--warn)" stroke-width="2.5"/>`;
+  g+=`<line x1="${xl}" x2="${xl}" y1="${Yt}" y2="${ym}" stroke="var(--warn)" marker-start="url(#r)" marker-end="url(#r)"/>`;
+  g+=tag(xl-6,(Yt+ym)/2,"mark","end","var(--warn)")+tag(xl-6,(Yt+ym)/2+15,frac(c.mark)+" in","end","var(--warn)");
+  g+=tag(200,Yg-16,"legs 10 in (4)","middle","var(--muted)");
+  // mic to mic, dashed, inside: width a third of the way down, height at three quarters across
+  const yw=Yt+(Yb-Yt)*0.3,xh=X0+(X1-X0)*0.72;
+  g+=`<line x1="${X0+12}" x2="${X1-12}" y1="${yw}" y2="${yw}" stroke="var(--muted)" stroke-dasharray="4 3" marker-start="url(#m)" marker-end="url(#m)"/>`;
+  g+=tag(200,yw-6,W+" in mic to mic","middle","var(--muted)");
+  g+=`<line x1="${xh}" x2="${xh}" y1="${yw+10}" y2="${Yb-12}" stroke="var(--muted)" stroke-dasharray="4 3" marker-start="url(#m)" marker-end="url(#m)"/>`;
+  g+=tag(xh-5,(yw+Yb)/2+4,H+" in","end","var(--muted)");
+  g+=`<defs>${["a:var(--accent)","r:var(--warn)","m:var(--muted)"].map(s=>{const[i,cl]=s.split(":");return`<marker id="${i}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9z" fill="${cl}"/></marker>`}).join("")}</defs>`;
+  return g+"</svg>"}
+function pop(el,W,H,bot=30){const c=cuts(W,H,bot);
+  const mm=i=>Math.round(i*25.4)+" mm";
+  el.insertAdjacentHTML("beforeend",`<div class="dim"><div class="pop"><div class="head"><h2>PVC frame cut list</h2><button class="x">×</button></div><div class="body">
+  <div class="in"><label>Width (in)<input value="${W}"></label><span class="x2">×</span><label>Height (in)<input value="${H}"></label><label>Bottom pipe off the ground (in)<input value="${bot}"></label></div>
+  <p class="note">Mic to mic, pipe center to pipe center: the size of the plastic sheet you'll hang. 1" Sch 40 PVC, the printed elbows and Ts.</p>
+  ${draw(W,H,bot,c)}
+  <table><tr><th></th><th>Piece</th><th>How many</th><th>Cut to</th></tr>
+  <tr><td class="n">1, 2</td><td>Top and bottom pipes</td><td>2</td><td class="l">${frac(c.hor)} in <span style="font-weight:400;color:var(--muted)">(${mm(c.hor)})</span></td></tr>
+  <tr><td class="n">3</td><td>Uprights</td><td>2</td><td class="l">${frac(c.up)} in</td></tr>
+  <tr><td class="n">4</td><td>Foot legs</td><td>4</td><td class="l">10 in</td></tr>
+  <tr><td style="color:var(--warn);font-weight:700">—</td><td>Mark on both uprights, down from the top (T's bottom edge on it)</td><td></td><td class="l" style="color:var(--warn)">${frac(c.mark)} in</td></tr></table>
+  <h4>Buy ${c.st.length} sticks of 10 ft pipe</h4>
+  ${c.st.map(s=>{const used=s.reduce((a,q)=>a+q[0],0)+s.length*.125;return`<div class="stick">${s.map(q=>`<div style="width:${q[0]/120*100}%">${q[1]}: ${frac(q[0])}</div>`).join("")}<div class="w" style="flex:1">${120-used>6?"spare "+Math.floor(120-used)+" in":""}</div></div>`}).join("")}
+  <h4>Checks</h4>
+  <table><tr><td>Diagonals (both the same when square)</td><td class="l">${frac(c.diag)} in</td></tr>
+  <tr><td>Outside edge to outside edge of the two elbows</td><td class="l">${frac(c.out)} in</td></tr></table>
+  <div class="btns"><button class="b1">Use this size: w=${Math.round(W*25.4)} h=${Math.round(H*25.4)}</button><button class="b2">Done</button></div>
+  <p class="cap">"Use this size" sends the frame size to the target (same as the Settings card). Changes as you type.</p>
+  </div></div></div>`)}
+pop(document.getElementById("ex1"),24,36);pop(document.getElementById("ex2"),48,48);
+</script></body></html>
