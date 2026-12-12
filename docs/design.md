@@ -587,6 +587,22 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   mic isn't jolted into a false trigger, and stop the box creeping (keeps the muzzle distance the same).
 
 ## LoRa antennas (Sean, Dec 8)
+- **Dec 11: external 915 MHz antennas ordered** (Sean, 4-pack ~$16: 7.7 in 5 dBi rubber antennas, SMA male with a 90 deg
+  hinge, plus 6 in u.FL-to-SMA-female bulkhead pigtails). Both antennas stand straight UP (same polarisation; the
+  bench box lies flat so its coil couldn't stand up, and the target box goes edge-on to the shooter so its coil
+  couldn't lie left-right). Rough range, both low to the ground: matched coils ~900 yd solid, crossed ~300-500 yd;
+  two upright 5 dBi antennas well past 1500 yd. 5 dBi is within the FCC 6 dBi limit at this power.
+  - Bench box: **6.5 mm SMA hole added to the CAD Dec 11** in the back wall (the wall away from the USB-C/mic),
+    x 55, z 17 (behind the Heltec, whose LoRa u.FL is underneath at its back end); `print_bench_box.stl` and `.step`
+    re-exported. Mockup `docs/img/mock_bench_sma.png` (`docs/mockup_bench_sma.py`). The bench box is turned round on
+    the bench (Sean Dec 11): mic/USB-C end toward the shooter so the lid lettering reads from behind the bench; the
+    mic is omnidirectional and the blast is loud, the extra path is <0.3 ms.
+  - Target box: proposed spot (mockup `docs/img/mock_target_sma.png`, `docs/mockup_target_sma.py`, not in the CAD
+    yet): top wall x 45, halfway front-to-back (z 16), between the battery holder and the GPS clip; checked clear
+    inside down to y 79.5 (perfboard top 76.5). Alternative if the upright antenna is in the line of fire: bottom wall,
+    pointing down.
+- Bench lid (Sean Dec 11): the lid fits either way round; its rib clears the power button nut, the rib gap ("Lid rib
+  left 2") wasn't needed.
 - The Heltec kit comes with a coiled spring LoRa antenna and a flat Wi-Fi/Bluetooth antenna, both on tiny u.FL
   plugs, no hinge or panel mount. Both go **inside** the boxes (radio passes through plastic): no antenna holes.
   The SMA hole was removed from the target box CAD and the bench box never had one.
