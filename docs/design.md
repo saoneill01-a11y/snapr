@@ -470,7 +470,10 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   only when Sean says so).
 
 ## Ideas for later (Dec 11, Sean; not built)
-- **Marker caps for odd targets** (OK'd by Sean Dec 11, not modelled yet; mockup `docs/img/mock_marker_cap.png`, script `docs/mockup_marker_cap.py`): for
+- **Marker caps for odd targets** (OK'd by Sean Dec 11; modelled Dec 11 in `docs/cad/marker/`: four .sc files,
+  `print_marker_cap_N_2color.3mf` plus white/black STLs, picture `docs/img/cad_marker_cap.png`, made by
+  `make_marker_cap.py`; each print file's face decoded as its own tag id, centred; prints face down on textured PEI
+  (matte); not printed yet; mockup `docs/img/mock_marker_cap.png`, script `docs/mockup_marker_cap.py`): for
   mics added to an existing target (long-range steel can be 6 x 6 ft and not square); the PVC frame doesn't need it.
   Four reusable 75 mm caps, white face with a black AprilTag 36h11 (ids 1-4), 2-color matte print, socket 14.2 mm
   (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag centre = mic centre; big number on
