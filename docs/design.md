@@ -434,7 +434,7 @@ PVC frame on the printed fittings already modeled (`docs/cad/pvc/`): 2 elbows on
 - Set up: square it by the diagonals; `ZERO` once at home with the frame plumb (saved in flash; again only if the box moves on the frame; frame guide section 10, Dec 10); at the range just about plumb (lean is measured); type in the real width and height.
 - **Other frame sizes (Dec 12, Sean):** cross pipes = W - 41 mm (1 5/8 in), uprights = H + 28 in (bottom pipe ~30 in
   up), mark = H + 2 mm down from the top, legs 10 in. Table for 18 x 24 to 48 x 72 in the frame guide ("Other frame
-  sizes", `_cuts()` in make_frame_doc_v2.py); a calculator popup for Range Book's SNAPR page is mocked up, waiting for Sean.
+  sizes", `_cuts()` in make_frame_doc_v2.py); calculator popup built in Range Book's SNAPR page Dec 12 (Settings card > PVC cut list; dev 4a068af, mockup `docs/mockup_pvc_calc.html`).
 - Wood option (corner caps, `docs/cad/wood/`) stays for frames built from lumber or a range's own stand.
 
 ## Shot simulator (Dec 9, `firmware/sim`)
