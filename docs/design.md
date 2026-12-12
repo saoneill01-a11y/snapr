@@ -425,7 +425,10 @@ PVC frame on the printed fittings already modeled (`docs/cad/pvc/`): 2 elbows on
 - **Measurements for building (Sean asked Dec 9; from the CAD: corner block 45 mm, its top edge 22.5 mm above the
   mic; each sleeve ends 60.5 mm from the mic):**
   - **Cut the two horizontal pipes (top and bottom) to 22 3/8 in (569 mm) each.** Square ends.
-  - **Up and down, mark the uprights so the T sits right (Dec 10, both Ts sleeve up):** 36 1/16 in (916 mm) down from
+  - **Mark (Dec 12, Sean): 32 13/16 in (833 mm) down from the top of the BARE upright, the TOP of the T's sleeve on it**
+    (frame height - 81 mm: the upright's top stops 20.5 mm below the elbow's mic, the T's sleeve ends 60.5 mm above
+    its mic). Check: elbow sleeve end to T sleeve top 31 1/4 in (793 mm, height - 121 mm). Range Book's cut list uses the same.
+    Before Dec 12:**Up and down, mark the uprights so the T sits right (Dec 10, both Ts sleeve up):** 36 1/16 in (916 mm) down from
     the upright's top end, the T block's BOTTOM edge on the line; elbow sleeve end to T sleeve top 31 1/8 in (791 mm).
     Older numbers (left T sleeve down): from the bottom end of the elbow's sleeve to the top edge of
     the T's orange block = **32 3/4 in (831 mm)**. Same thing measured another way: top edge of the elbow's block to
@@ -433,7 +436,7 @@ PVC frame on the printed fittings already modeled (`docs/cad/pvc/`): 2 elbows on
   - Check: outside edge of one top elbow block to the other = 25 3/4 in (655 mm); same at the bottom Ts.
 - Set up: square it by the diagonals; `ZERO` once at home with the frame plumb (saved in flash; again only if the box moves on the frame; frame guide section 10, Dec 10); at the range just about plumb (lean is measured); type in the real width and height.
 - **Other frame sizes (Dec 12, Sean):** cross pipes = W - 41 mm (1 5/8 in), uprights = H + 28 in (bottom pipe ~30 in
-  up), mark = H + 2 mm down from the top, legs 10 in. Table for 18 x 24 to 48 x 72 in the frame guide ("Other frame
+  up), mark = H - 81 mm down from the top of the bare upright for the top of the T's sleeve (was H + 2 mm for the block's bottom edge until Dec 12), legs 10 in. Table for 18 x 24 to 48 x 72 in the frame guide ("Other frame
   sizes", `_cuts()` in make_frame_doc_v2.py); calculator popup built in Range Book's SNAPR page Dec 12 (Settings card > PVC cut list; dev 4a068af, mockup `docs/mockup_pvc_calc.html`).
 - Wood option (corner caps, `docs/cad/wood/`) stays for frames built from lumber or a range's own stand.
 

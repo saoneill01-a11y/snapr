@@ -124,7 +124,7 @@ print("wrote", os.path.join(OUT, "mock_frame.png"))
 
 # ================================================================ step pictures for the frame guide (Dec 9)
 MM = 1 / 25.4
-UP_TOP_TO_MARK = 916.4 * MM   # upright's top end to the T block's bottom edge (36 1/16 in); both Ts sleeve up (Dec 10)
+UP_TOP_TO_MARK = 833 * MM     # upright's top end to the TOP of the T's sleeve (32 13/16 in; Sean, Dec 12); both Ts sleeve up
 SLEEVE_END = 40 * MM          # elbow's down sleeve ends this far below the upright's top end
 
 
@@ -184,7 +184,7 @@ def feet():
 def marking():
     fig, ax = plt.subplots(figsize=(7.5, 9.5))
     ax.set_aspect("equal"); ax.axis("off")
-    ax.set_title("Mark each upright, then set the T on the mark\n(same on both uprights)", fontsize=13, fontweight="bold")
+    ax.set_title("Mark each bare upright, then set the T's top on the mark\n(same on both uprights)", fontsize=13, fontweight="bold")
     fig.text(0.5, 0.05, "Both Ts have their long sleeve pointing UP (left T is its own left-hand part, Dec 10).",
              ha="center", fontsize=9.5, color="#c0392b")
     top = 40.0
@@ -197,16 +197,17 @@ def marking():
     ax.text(2.4, cy, "elbow (on top)", va="center", fontsize=9, color="#7a3d00")
     ax.plot([-3, 3], [top, top], color="#333", lw=0.8)
     ax.text(-3.3, top, "top end of\nthe upright", ha="right", va="center", fontsize=9)
-    # mark and T (block's BOTTOM edge on the mark, sleeve up)
+    # mark and T (Dec 12, Sean: TOP of the T's sleeve on the mark, measured on the bare pipe)
     my = top - UP_TOP_TO_MARK
+    TSL = 38 * MM                                   # T sleeve above its block (sleeve top 60.5 mm above the mic)
+    ax.add_patch(Rectangle((-BLK / 2, my - TSL - BLK), BLK, BLK, fc=FIT, ec="#7a3d00"))
+    ax.add_patch(Rectangle((-41 * MM / 2, my - TSL), 41 * MM, TSL, fc=FIT, ec="#7a3d00"))
     ax.plot([-2.2, 2.2], [my, my], color="#c0392b", lw=2.5)
-    ax.add_patch(Rectangle((-BLK / 2, my), BLK, BLK, fc=FIT, ec="#7a3d00"))
-    ax.add_patch(Rectangle((-41 * MM / 2, my + BLK), 41 * MM, 40 * MM, fc=FIT, ec="#7a3d00"))
-    ax.text(2.4, my + 0.9, "T: BOTTOM edge of its\norange block on the line", va="center", fontsize=9, color="#7a3d00")
+    ax.text(2.6, my - 1.1, "T: TOP of its sleeve\non the line", va="center", fontsize=9, color="#7a3d00")
     ax.text(-2.6, my, "MARK", ha="right", va="center", fontsize=10, color="#c0392b", fontweight="bold")
-    dim(ax, -6.5, top, -6.5, my, "36 1/16 in\n(916 mm)\nfrom the\ntop end", off=(0, 0))
-    se, st = top - SLEEVE_END, my + BLK + 40 * MM
-    dim(ax, 5.5, se, 5.5, st, "31 1/8 in (791 mm):\nelbow sleeve end\nto T sleeve top\n(check, once\nthe elbow is on)",
+    dim(ax, -6.5, top, -6.5, my, "32 13/16 in\n(833 mm)\nfrom the\ntop end", off=(0, 0))
+    se = top - SLEEVE_END
+    dim(ax, 5.5, se, 5.5, my, "31 1/4 in (793 mm):\nelbow sleeve end\nto T sleeve top\n(check, once\nthe elbow is on)",
         off=(1.5, 0))
     ax.set_xlim(-11, 13); ax.set_ylim(top - 47, top + 4)
     save(fig, "frame_marking.png")

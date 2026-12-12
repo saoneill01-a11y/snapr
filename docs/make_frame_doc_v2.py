@@ -165,11 +165,11 @@ table([["What", "Size"],
        ["Top and bottom pipes (1 and 2): cut each to", "22 3/8 in (569 mm)"],
        ["Uprights (3)", "64 in"],
        ["Foot legs (4 of them)", "10 in"],
-       ["Mark on both uprights, measured down from the top end (BOTTOM edge of the T's block on it)",
-        "36 1/16 in (916 mm)"],
+       ["Mark on both uprights, measured down from the top end of the bare pipe (the TOP of the T's sleeve goes on it)",
+        "32 13/16 in (833 mm)"],
        ["Center of the elbow's sound hole to center of the T's sound hole below it (both sides: the easiest check)",
         "36 in (914 mm)"],
-       ["Bottom end of the elbow's sleeve to the top end of the T's sleeve (both sides)", "31 1/8 in (791 mm)"],
+       ["Bottom end of the elbow's sleeve to the top end of the T's sleeve (both sides)", "31 1/4 in (793 mm)"],
        ["Outside edge to outside edge of the two elbow blocks (and of the two Ts)", "25 3/4 in (655 mm)"],
        ["Diagonals, center of one mic hole to the opposite one (both the same)", "43 1/4 in (1099 mm)"],
        ["Mic to mic: across / up and down (pipe center to pipe center)", "24 in (610 mm) / 36 in (914 mm)"],
@@ -264,21 +264,20 @@ JOBS = [
                 "Label each plug with its mic number."],
          check=["Each mic shows in the middle of its cover's 4 mm sound hole", "All four plugs labeled 1 to 4",
                 "Each cable sealed where it enters its fitting"]),
-    dict(title="Job 5: Mark the uprights", add="You do: one line on each upright, where the bottom of the T goes.",
+    dict(title="Job 5: Mark the uprights", add="You do: one line on each upright, where the top of the T goes. Do it before anything is put together.",
          pic=IMG / "frame_marking.png", w=3.0,
          steps=["Write TOP on one end of each upright: that end goes into the elbow. Measure from it.",
-                ("Measure 36 1/16 in (916 mm) down from the top end ", "and draw a line right round the pipe. Both "
-                 "uprights."),
-                "Both Ts have their long sleeve pointing UP, so the BOTTOM edge of the T's orange block goes on "
-                "the line.",
+                ("Measure 32 13/16 in (833 mm) down from the top end ", "of the bare pipe and draw a line right round "
+                 "it. Both uprights."),
+                "Both Ts have their long sleeve pointing UP: the TOP of that sleeve goes on the line.",
                 "Left T on the left upright, right T on the right. Pods face the bench."],
-         check=["Both lines measure 36 1/16 in from the TOP end", "TOP written on both uprights"]),
+         check=["Both lines measure 32 13/16 in from the TOP end", "TOP written on both uprights"]),
     dict(title="Job 6: Put it together and drill it", add="You do: the pipes into the fittings, check the numbers, "
          "then drill and bolt each sleeve so it always goes back the same way.", pic=pics["assembly"], w=4.3,
          steps=["Stand the two uprights up in their feet, about 24 in apart.",
                 "Push the bottom pipe (2) into the side sleeves of both Ts, all the way to the stops, pods facing the "
                 "bench.",
-                "Slide both Ts down over the uprights together, until the bottom edge of each block sits on its line.",
+                "Slide both Ts down over the uprights together, until the top of each T's sleeve sits on its line.",
                 "Push the top pipe (1) into both elbows, all the way to the stops, and drop the elbows onto the tops "
                 "of the uprights, pods facing the bench. (The right elbow is the same part as the left, turned a "
                 "quarter turn.) Push down until the uprights hit the stops inside.",
@@ -386,11 +385,13 @@ def _frac(inch):
 
 def _cuts(W, H):
     """Cut sizes for a frame W x H in (mic to mic, pipe center to pipe center), bottom pipe 30 in up.
-    Same rules as the 24 x 36 frame: cross pipes W - 41 mm, uprights H + 28 in, mark H + 2 mm down from the top."""
+    Same rules as the 24 x 36 frame: cross pipes W - 41 mm, uprights H + 28 in, mark H - 81 mm down from the top
+    (for the top of the T's sleeve: the upright's top stops 20.5 mm below the elbow's mic, the T's sleeve ends 60.5 mm
+    above its own mic)."""
     import math
     hor = (W * 25.4 - 41) / 25.4
     up = H + 28
-    mark = (H * 25.4 + 2) / 25.4
+    mark = (H * 25.4 - 81) / 25.4
     sticks = []                                   # 10 ft sticks, 1/8 in per saw cut, biggest pieces first
     for p in sorted([hor, hor, up, up, 10, 10, 10, 10], reverse=True):
         for s in sticks:
@@ -416,7 +417,8 @@ sub("For any other size")
 steps([("Top and bottom pipes: ", "the width minus 1 5/8 in (41 mm)."),
        ("Uprights: ", "the height plus 28 in. That keeps the bottom pipe about 30 in off the ground; add or take "
         "off length to raise or lower the whole frame (the mark stays the same)."),
-       ("Mark: ", "the height plus 1/16 in (2 mm), measured down from the upright's top end."),
+       ("Mark: ", "the height minus 3 3/16 in (81 mm), measured down from the top end of the bare upright. The top "
+        "of the T's sleeve goes on it."),
        ("Feet legs: ", "always 10 in, four of them."),
        ("Diagonals: ", "both the same when the frame is square."),
        ("10 ft sticks: ", "how many to buy, with all the pieces laid out end to end (1/8 in allowed per saw cut).")],
