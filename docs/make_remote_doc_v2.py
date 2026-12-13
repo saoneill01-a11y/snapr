@@ -1,4 +1,4 @@
-"""Builds docs/SNAPR Target Box Build Guide.docx: the target unit ("remote", 4 mics) in the v2 style (Dec 10), like
+"""Builds docs/Build Guides/SNAPR Target Box Build Guide.docx: the target unit ("remote", 4 mics) in the v2 style (Dec 10), like
 the NO-SNITCH guide: per job a "what connects to what" picture, a numbered wire table, and large board pictures
 (top, and the underside drawn mirrored). Same wiring and words as make_remote_doc.py, which still builds the
 original guide. Pictures: remote_pictures_v2.py.
@@ -13,7 +13,7 @@ from guide_basics import add_basics, add_glossary, fix_page_breaks
 from remote_pictures_v2 import all_pictures, RED, ORANGE, BLACK, BLUE, GREEN, YELLOW, PURPLE
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "SNAPR Target Box Build Guide.docx"
+OUT = ROOT / "Build Guides" / "SNAPR Target Box Build Guide.docx"
 NAME = {RED: "red", ORANGE: "orange", BLACK: "black", BLUE: "blue", GREEN: "green", YELLOW: "yellow", PURPLE: "purple"}
 TEAL = RGBColor(0x1F, 0x4E, 0x9A)
 

@@ -1,4 +1,4 @@
-"""Builds docs/SNAPR Target Frame Guide.docx: the frame guide in the cleaner v2 style (Dec 10), like the build
+"""Builds docs/Build Guides/SNAPR Target Frame Guide.docx: the frame guide in the cleaner v2 style (Dec 10), like the build
 guides v2: a numbered parts picture, then jobs with a picture, short steps and a check each; the "why" notes at the
 back. Same sizes and steps as make_frame_doc.py (which stays as it was).
 Needs: pip install python-docx pillow.  Run from docs/: python frame_pictures_v2.py; python make_frame_doc_v2.py"""
@@ -13,7 +13,7 @@ from frame_pictures_v2 import all_pictures
 
 ROOT = Path(__file__).resolve().parent
 IMG = ROOT / "img"
-OUT = ROOT / "SNAPR Target Frame Guide.docx"
+OUT = ROOT / "Build Guides" / "SNAPR Target Frame Guide.docx"
 TEAL = RGBColor(0x1F, 0x4E, 0x9A)
 
 doc = Document()

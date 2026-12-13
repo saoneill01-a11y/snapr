@@ -13,10 +13,10 @@ the bench, plus BLIPR's muzzle velocity, it also gets the time of flight, the di
 | `docs/design.md` | How it works, accuracy, the decisions and why |
 | `docs/hit_math.md` | The hit-position maths, checked in simulation |
 | `docs/parts.md`, `docs/parts_ordered.xlsx` | Parts list, prices and bill of materials |
-| `docs/SNAPR Target Box Build Guide.docx` | Picture guide: the 4-mic target box (wiring and box) |
-| `docs/SNAPR Target Frame Guide.docx` | Picture guide: the 24 x 36 in PVC frame, sheet and range setup |
-| `docs/SNAPR Shooting Bench Box Guide.docx` | Picture guide: the receiver box at the shooting bench |
-| `docs/SNAPR Bench Test Guide (breadboard).docx` | Optional first test of one mic on a breadboard |
+| `docs/Build Guides/SNAPR Target Box Build Guide.docx` | Picture guide: the 4-mic target box (wiring and box) |
+| `docs/Build Guides/SNAPR Target Frame Guide.docx` | Picture guide: the 24 x 36 in PVC frame, sheet and range setup |
+| `docs/Build Guides/SNAPR Shooting Bench Box Guide.docx` | Picture guide: the receiver box at the shooting bench |
+| `docs/Build Guides/SNAPR Bench Test Guide (breadboard).docx` | Optional first test of one mic on a breadboard |
 | `docs/cad/` | Printable parts (boxes, frame fittings, mic covers, brackets) |
 | `firmware/SnaprTarget/` | Target box program (Heltec WiFi LoRa 32 V4): times the mics, works out the hit, sends it by LoRa |
 | `firmware/SnaprBench/` | Shooting bench box program: receives hits, Bluetooth to Range Book (`PROTOCOL.md`) |

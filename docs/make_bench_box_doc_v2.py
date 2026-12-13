@@ -1,4 +1,4 @@
-"""Builds docs/SNAPR Shooting Bench Box Guide.docx: the bench box guide in the cleaner v2 style (Dec 10), like the
+"""Builds docs/Build Guides/SNAPR Shooting Bench Box Guide.docx: the bench box guide in the cleaner v2 style (Dec 10), like the
 target guide v2: per job a what-connects-to-what picture, a numbered wire table, large top and underneath pictures
 and a meter check. Same wiring as make_bench_box_doc.py (which stays as it was).
 Needs: pip install python-docx pillow.  Run from docs/: python make_bench_box_doc_v2.py"""
@@ -13,7 +13,7 @@ from bench_box_pictures_v2 import all_pictures
 from remote_pictures_v2 import RED, ORANGE, BLACK, BLUE, GREEN, YELLOW, PURPLE
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "SNAPR Shooting Bench Box Guide.docx"
+OUT = ROOT / "Build Guides" / "SNAPR Shooting Bench Box Guide.docx"
 NAME = {RED: "red", ORANGE: "orange", BLACK: "black", BLUE: "blue", GREEN: "green", YELLOW: "yellow", PURPLE: "purple"}
 TEAL = RGBColor(0x1F, 0x4E, 0x9A)
 

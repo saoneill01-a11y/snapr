@@ -1,4 +1,4 @@
-"""Builds docs/SNAPR Bench Test Guide (breadboard).docx: the bench test on a full-size BREADBOARD (Dec 10, Sean has
+"""Builds docs/Build Guides/SNAPR Bench Test Guide (breadboard).docx: the bench test on a full-size BREADBOARD (Dec 10, Sean has
 not used perfboard before and will breadboard the test). v2 style: per job a "what connects to what" picture, a
 numbered wire table with the exact holes, steps, a meter check and a breadboard picture. Same wiring as
 make_build_doc.py; the breadboard layout is new. Pictures: bench_bb_pictures.py.
@@ -15,7 +15,7 @@ from bench_bb_pictures import all_pictures
 from remote_pictures_v2 import RED, ORANGE, BLACK, BLUE, GREEN, YELLOW, PURPLE
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "SNAPR Bench Test Guide (breadboard).docx"
+OUT = ROOT / "Build Guides" / "SNAPR Bench Test Guide (breadboard).docx"
 NAME = {RED: "red", ORANGE: "orange", BLACK: "black", BLUE: "blue", GREEN: "green", YELLOW: "yellow", PURPLE: "purple"}
 TEAL = RGBColor(0x1F, 0x4E, 0x9A)
 
