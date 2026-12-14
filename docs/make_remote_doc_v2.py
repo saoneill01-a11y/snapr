@@ -590,7 +590,12 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
         "reach the Heltec: lengthen it about 10 cm. Cut and rejoin ONE wire at a time (the wires may all be the "
         "same color): cut it, solder in a 10 cm piece, heat shrink both joins, then the next wire. Stagger the "
         "joins so they don't all bunch up. Or, if the cable unplugs at both ends, buy a 15 to 20 cm 8-pin 1.25 mm "
-        "\"same-direction\" cable instead. Keep glue off the tan patch."),
+        "\"reverse-direction\" cable instead: its two plugs face opposite ways, like the one that came with it. "
+        "A \"same-direction\" cable has to be twisted to plug in, and then pin 1 meets pin 8: power on the "
+        "wrong pin. Check before you switch on: lay the Heltec and the GPS side by side, plugs facing each other, "
+        "cable plugged in: every wire runs straight across, in the same slot counted from the same side at both "
+        "ends, like the cable that came with it. If a color swaps sides, unplug it. Keep glue off "
+        "the tan patch."),
        ("Antenna: ", "screw it onto the socket on the right wall, finger tight. Fold its hinge so it stands "
         "straight DOWN along the box's side (or straight up): never pointing sideways."),
        ("Coiled and flat antennas: ", "leave them off. The 915 MHz antenna replaces the coil, and the flat one is "
