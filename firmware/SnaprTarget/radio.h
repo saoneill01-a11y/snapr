@@ -8,7 +8,7 @@ static const uint8_t PKT_VERSION = 1;
 #pragma pack(push, 1)
 struct PktHeader {
   uint8_t magic, version;
-  char type;            // 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config, 'M' mic positions (bench -> target)
+  char type;            // 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config, 'M' mic positions (bench -> target)
   uint16_t pairId;
   uint16_t seq;
 };
@@ -58,6 +58,20 @@ struct PktMics {
   PktHeader h;
   uint8_t on;                   // 1 use these positions; 0 back to the rectangle (frame W x H)
   int16_t xyMm[4][2];           // mic 1-4: x right, y up from the frame center, as seen from the bench, mm
+};
+// the target's GPS position, minute by minute (Dec 13): sent 0.3 s after each status; not acked (the next one
+// repeats the same minutes). Newest minute first.
+struct PktPosMin {
+  uint16_t minute;              // UTC minute of the day, 0-1439
+  int32_t lat, lon;             // average, 1e-7 deg (~1 cm)
+  int16_t altDm;                // average altitude, 0.1 m
+  uint8_t n;                    // fixes averaged
+};
+static const int POS_MINS = 4;
+struct PktPos {
+  PktHeader h;
+  uint8_t count;                // minutes in this packet (0-4)
+  PktPosMin m[POS_MINS];
 };
 #pragma pack(pop)
 

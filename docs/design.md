@@ -62,6 +62,21 @@ All numbers are estimates from that talk, not measurements. Nothing is built yet
 - Hit marking alone doesn't need GPS.
 - BC is only measurable at long range: at 100 yd, 1 % BC is 0.04 ms of flight time. 500 yd or more.
 
+## GPS distance to the target (Sean, Dec 13; mockup `docs/img/mock_gps_distance.html`, OK'd Dec 13)
+- Goal: tell the shooter how far the target is (aim ~3 yd) and how much to dial from his zero, without a rangefinder
+  (his cheap one isn't trusted past ~200 yd). Not for BC (too rough, see above).
+- Each box averages its GGA fixes per UTC minute (HDOP <= 2.5, 5+ sats, 20+ fixes in the minute; `gps.cpp`, same file
+  in both). The target sends its last 4 minutes by LoRa (packet 'P', after each status). The bench compares only the
+  minutes BOTH boxes have: the error both GPSes share (same satellites, same air, same moment) cancels; what's left is
+  each box's own error (multipath, antenna). A minute 20+ m from the one before = moved: start again.
+- Distance = length of the average north/east offset over the shared minutes (horizontal, bench box to target box).
+  +/- = 2 standard errors of the minute distances plus a 1 m floor; 8 m until 3 minutes. The floor is a guess until
+  the outdoor test with the real boards.
+- Bench Bluetooth status `gd` (PROTOCOL.md), USB `GPS` prints it; target `show` prints its position and minutes.
+- Range Book (Tools > SNAPR): "Distance to target" card; with a Shooting profile picked, the come-up from its zero
+  (MOA/MIL, clicks) and the range of come-ups over the +/-; button to use the distance on the dope card.
+- Simulator: `snapr_sim --dist 10 --range 350` (shared GPS error 2 m, own 0.6 m; `--gps-err C O`): off by < 1 yd.
+
 ## Sensor pods
 - A **MAX4466-type electret mic + amplifier board** (purple, 3 pins OUT/GND/VCC, gain screw; 10-pack $16) is the whole
   pod: sensor and amplifier in one, no PCB. Printed shell, foam cover against wind and rain.

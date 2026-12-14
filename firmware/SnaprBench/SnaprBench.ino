@@ -24,7 +24,7 @@
 #include "gps.h"
 #include "radio.h"
 
-static const char *FW = "0.3.0";
+static const char *FW = "0.4.0";
 static const char *DEVICE_NAME = "RB SNAPR";
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
 #define HIT_UUID    "bac90002-31a3-4253-8e7f-46e05b0e1f96"
@@ -188,6 +188,58 @@ static void handleHit(const PktHit &p, uint32_t rxMs) {
 // latest target status
 static PktStatus tgt;
 static uint32_t tgtAtMs = 0;
+
+// ---------------------------------------------------------------- GPS distance to the target (Dec 13, gps.h)
+// The target sends its average position for each UTC minute; this box averages its own the same way. Only minutes
+// both boxes have are compared, so the GPS error they share (same satellites, same moment) mostly cancels.
+static GpsMin tgtMins[GPS_KEEP_MIN];   // newest first
+static int tgtMinN = 0;
+static uint32_t tgtPosAtMs = 0;
+static const float DIST_FLOOR_M = 1.0f;   // what the two GPSes don't share, however long they average (to check outdoors)
+struct Dist { int n; float m, pm, dz; };   // minutes used, horizontal distance (m), +/- (m), target higher by (m)
+static Dist distance();
+
+static void handlePos(const PktPos &p) {
+  tgtPosAtMs = millis();
+  for (int i = (p.count > POS_MINS ? POS_MINS : p.count) - 1; i >= 0; i--) {   // oldest first
+    GpsMin m = {p.m[i].minute, p.m[i].n, p.m[i].lat * 1e-7, p.m[i].lon * 1e-7, p.m[i].altDm / 10.0f};
+    bool have = false;
+    for (int k = 0; k < tgtMinN; k++) if (tgtMins[k].minute == m.minute) have = true;
+    if (have) continue;
+    if (tgtMinN && gpsMeters(m, tgtMins[0]) > GPS_MOVED_M) tgtMinN = 0;   // the target box was moved
+    memmove(&tgtMins[1], &tgtMins[0], sizeof(GpsMin) * (GPS_KEEP_MIN - 1));
+    tgtMins[0] = m;
+    if (tgtMinN < GPS_KEEP_MIN) tgtMinN++;
+  }
+}
+
+static Dist distance() {
+  GpsMin mine[GPS_KEEP_MIN];
+  int nm = gpsMinutes(mine, GPS_KEEP_MIN);
+  Dist d = {0, 0, 0, 0};
+  float dn[GPS_KEEP_MIN], de[GPS_KEEP_MIN], dd[GPS_KEEP_MIN];
+  double sn = 0, se = 0, sz = 0;
+  for (int i = 0; i < nm; i++)
+    for (int k = 0; k < tgtMinN; k++)
+      if (tgtMins[k].minute == mine[i].minute) {
+        gpsOffsetM(tgtMins[k].lat, tgtMins[k].lon, mine[i].lat, mine[i].lon, dn[d.n], de[d.n]);
+        dd[d.n] = sqrtf(dn[d.n] * dn[d.n] + de[d.n] * de[d.n]);
+        sn += dn[d.n]; se += de[d.n]; sz += tgtMins[k].altM - mine[i].altM;
+        d.n++;
+      }
+  if (!d.n) return d;
+  d.m = sqrtf((float)(sn * sn + se * se)) / d.n;
+  d.dz = sz / d.n;
+  float mean = 0, var = 0;
+  for (int i = 0; i < d.n; i++) mean += dd[i];
+  mean /= d.n;
+  for (int i = 0; i < d.n; i++) var += (dd[i] - mean) * (dd[i] - mean);
+  var = d.n > 1 ? var / (d.n - 1) : 0;
+  // two standard errors of the minute-by-minute distances, plus the floor; too few minutes to judge: at least 8 m
+  d.pm = sqrtf(4 * var / d.n + DIST_FLOOR_M * DIST_FLOOR_M);
+  if (d.n < 3 && d.pm < 8) d.pm = 8;
+  return d;
+}
 static float tgtRssi = 0;
 
 // ---------------------------------------------------------------- settings to the target (resent until acked)
@@ -234,7 +286,7 @@ static void cfgResend() {
 // ---------------------------------------------------------------- status
 static void pushStatus() {
   GpsTime g = gpsTime();
-  char j[400];
+  char j[560];
   int k = snprintf(j, sizeof j,
                    "{\"bat\":%u,\"gps\":%d,\"sat\":%u,\"pair\":%u,\"shots\":%lu,\"hits\":%lu,\"low\":%d,\"fw\":\"%s\","
                    "\"b\":\"%s\",\"crack\":\"%s\"",
@@ -249,6 +301,15 @@ static void pushStatus() {
                   tgt.rollCdeg / 100.0f, tgt.swayTenthDeg / 10.0f, tgt.flags & 3, (tgt.flags & 4) ? 1 : 0, tgt.sats,
                   tgt.micDead, tgt.micRestLow, tgt.frameWMm, tgt.frameHMm, tgt.tempTenthC / 10.0f, tgt.speedFps,
                   tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0);
+  }
+  {
+    Dist d = distance();
+    GpsMin tmp[GPS_KEEP_MIN];
+    int bm = gpsMinutes(tmp, GPS_KEEP_MIN);
+    k += snprintf(j + k, sizeof j - k, ",\"gd\":{\"n\":%d,\"bm\":%d,\"tm\":%d", d.n, bm, tgtMinN);
+    if (d.n) k += snprintf(j + k, sizeof j - k, ",\"m\":%.1f,\"pm\":%.1f,\"dz\":%.1f,\"age\":%lu", d.m, d.pm, d.dz,
+                           (unsigned long)((millis() - tgtPosAtMs) / 1000));
+    k += snprintf(j + k, sizeof j - k, "}");
   }
   snprintf(j + k, sizeof j - k, "}");
   notifyText(chStatus, j);
@@ -266,6 +327,8 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
     Serial.printf("target status: battery %u mV, lean %.2f, roll %.2f, %u shots, signal %.0f dBm\n", tgt.batteryMv,
                   tgt.leanCdeg / 100.0f, tgt.rollCdeg / 100.0f, tgt.shots, tgtRssi);
     pushStatus();
+  } else if (h->type == 'P' && len >= (int)sizeof(PktPos)) {
+    handlePos(*(const PktPos *)buf);
   } else if (h->type == 'A' && cfgPending && h->seq == cfgSeq) {
     cfgPending = false;
     Serial.println("target took the settings");
@@ -356,6 +419,7 @@ static void handleCommand(char *s) {
       prefs.putUShort("pair", pairId);
       prefs.end();
       tgtAtMs = 0;
+      tgtMinN = 0;
     }
     pushStatus();
   } else if (!strcmp(word, "GPS")) {
@@ -364,6 +428,20 @@ static void handleCommand(char *s) {
     Serial.printf("GPS %s, %u sats used, %u satellites in view | %lu bytes, %lu lines, %lu PPS pulses%s\n",
                   g.fix ? "fix" : "no fix", g.sats, gd.inView, (unsigned long)gd.bytes, (unsigned long)gd.lines,
                   (unsigned long)capturePpsCount(), gd.bytes == 0 ? " (nothing from the GPS: check its plug and cable)" : "");
+    GpsPos p = gpsPos();
+    GpsMin tmp[GPS_KEEP_MIN];
+    int bm = gpsMinutes(tmp, GPS_KEEP_MIN);
+    if (p.ok) Serial.printf("position %.7f, %.7f, %.1f m up, HDOP %.1f%s\n", p.lat, p.lon, p.altM, p.hdop,
+                            p.hdop > GPS_MAX_HDOP ? " (too high: not used)" : "");
+    Dist d = distance();
+    Serial.printf("minutes averaged: this box %d, target %d, both %d", bm, tgtMinN, d.n);
+    if (d.n) Serial.printf(" | distance to the target %.1f m (%.1f yd) +/- %.1f m, target %.1f m higher\n", d.m,
+                           d.m / 0.9144f, d.pm, d.dz);
+    else Serial.println(" | no distance yet");
+    for (int i = 0; i < tgtMinN; i++) {   // the target's minutes, for checking
+      Serial.printf("  target minute %02u:%02u %.7f %.7f (%u fixes)\n", tgtMins[i].minute / 60, tgtMins[i].minute % 60,
+                    tgtMins[i].lat, tgtMins[i].lon, tgtMins[i].n);
+    }
   } else if (!strcmp(word, "STATUS") || !strcmp(word, "STAT")) {
     pushStatus();
   } else if (!strcmp(word, "SYNC")) {

@@ -41,13 +41,18 @@ comparator pulse (us). Every loud bang counts, including a neighbor's shot: Rang
 ```json
 {"bat":3950,"gps":1,"sat":9,"pair":1,"shots":12,"hits":12,"low":0,"fw":"0.3.0","b":"1a2b3c4d","crack":"up",
  "t":{"age":4,"rssi":-92,"bat":3880,"ln":0.40,"rl":-0.12,"sw":0.2,"tilt":3,"gps":1,"sat":8,"dead":0,"low":0,
-      "w":914,"h":914,"temp":15.0,"spd":2600,"shots":12,"up":1800,"mics":0}}
+      "w":914,"h":914,"temp":15.0,"spd":2600,"shots":12,"up":1800,"mics":0},
+ "gd":{"n":8,"bm":9,"tm":8,"m":321.9,"pm":2.4,"dz":1.8,"age":12}}
 ```
 Bench: `bat` mV, `gps` fix, `sat` satellites, `pair` id, `low` 1 = bench mic level too close to rest (turn its pot
 up; with crack DOWN, down), `crack` "up" or "down" (see `CRACK`). `t` the target's last report (every 30 s; missing until one arrives): `age` s since, `rssi` signal (dBm),
 `tilt` bit 0 sensor found, bit 1 zeroed; `dead` mics (bits) that missed the last 3 shots; `low` mics whose level is
 too close to rest; `w`/`h` frame (mm), `temp` C, `spd` bullet speed at the target (fps), `up` target uptime (s).
-After a `SET`/`ZERO`, Status also sends `{"cfg":"ok"}` or `{"cfg":"no answer"}` once.
+`gd` GPS distance to the target (fw 0.4.0, Dec 13): `n` minutes both boxes averaged (0 = no distance yet; then only
+`bm`/`tm`, the minutes each box has), `m` horizontal distance bench box to target box (meters), `pm` +/- (meters: two
+standard errors of the minute-by-minute distances plus 1 m for what the two GPSes don't share; at least 8 m until 3
+minutes), `dz` how much higher the target box is (m, GPS height: rough), `age` s since the target's last position.
+Best after ~10 minutes with both boxes still. After a `SET`/`ZERO`, Status also sends `{"cfg":"ok"}` or `{"cfg":"no answer"}` once.
 
 ## Commands
 | Command | Effect |
@@ -58,6 +63,7 @@ After a `SET`/`ZERO`, Status also sends `{"cfg":"ok"}` or `{"cfg":"no answer"}` 
 | `CRACK UP` / `CRACK DOWN` | which way the mics' signal jumps on a crack (fw 0.2.0, Dec 10). Sets this box and sends it to the target (config command 2/3, answered by `{"cfg":...}`); both keep it in flash. UP (default): every pot set a little ABOVE its mic's rest level. DOWN: a little BELOW. Same wiring either way |
 | `PAIR 3` | pair id (the target's must match: `pair 3` on its USB) |
 | `STATUS` | send status now |
+| `GPS` (USB) | fix, satellites, data and PPS counts, this box's position and HDOP, minutes averaged, the distance to the target and the target's minutes |
 | `SYNC 10` | resend kept hits newer than #10 (last 100 kept) |
 | `TEST` | a made-up hit |
 The same commands work on USB serial (115200), plus `HELP`.

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup: GPS distance to target</title>
+<style>
+body{font:15px/1.4 -apple-system,system-ui,sans-serif;background:#eef0f3;color:#1d232b;margin:0;padding:18px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:#5b6573;margin:0 0 16px;font-size:13px}
+.wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.col{width:340px}.tag{font:600 12px system-ui;color:#5b6573;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.card{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card h3{margin:0 0 10px;font-size:16px}
+.big{font-size:38px;font-weight:700;line-height:1}.big small{font-size:18px;font-weight:600}
+.pm{color:#2a6b3a;font-weight:600}.note{color:#5b6573;font-size:13px;margin:6px 0}
+.bar{height:8px;background:#e3e6ea;border-radius:4px;overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:#3a7bd5}
+.sel{display:flex;justify-content:space-between;align-items:center;border:1px solid #c9cfd6;border-radius:8px;padding:7px 10px;margin:12px 0 8px;font-size:14px}
+.dial{background:#f2f6fc;border-radius:10px;padding:10px 12px;margin-top:8px}
+.dial .up{font-size:26px;font-weight:700}.warn{color:#a35b00}
+.btn{display:inline-block;border:1px solid #3a7bd5;color:#3a7bd5;border-radius:8px;padding:6px 12px;font-weight:600;font-size:14px;margin-top:10px}
+.callout{max-width:1060px;margin-top:18px;background:#fffbe6;border:1px solid #e8d77a;border-radius:10px;padding:10px 14px;font-size:13.5px}
+.callout li{margin:3px 0}
+</style></head><body>
+<h1>Mockup: distance to target from GPS (Range Book › Tools › SNAPR)</h1>
+<p class="sub">A new card on the hidden SNAPR page, under the status. Numbers are made up. Three states, left to right.</p>
+<div class="wrap">
+
+<div class="col"><p class="tag">1. Just switched on</p><div class="card">
+<h3>Distance to target</h3>
+<p class="warn"><b>Waiting for GPS on both boxes.</b></p>
+<p class="note">Bench box: fix, 9 satellites. Target box: no fix yet (4 satellites).</p>
+<p class="note">Give both boxes a clear view of the sky. A distance shows about 2 minutes after both have a fix, and gets better for 10 minutes.</p>
+</div></div>
+
+<div class="col"><p class="tag">2. Settling (2 minutes in)</p><div class="card">
+<h3>Distance to target</h3>
+<div class="big">about 349 <small>yd</small></div>
+<p class="pm">± 8 yd so far</p>
+<div class="bar"><i style="width:25%"></i></div>
+<p class="note">Still settling: keep both boxes still. Best after 10 minutes.</p>
+<div class="sel"><span>Shooting profile: <b>.308 175 SMK</b></span><span>▾</span></div>
+<div class="dial"><div class="note" style="margin:0">From your 100 yd zero, dial up</div>
+<div class="up">5.2 MOA <span style="font-size:16px;font-weight:600">· 21 clicks</span></div>
+<div class="note" style="margin:2px 0 0">5.0 to 5.5 MOA for 341 to 357 yd</div></div>
+</div></div>
+
+<div class="col"><p class="tag">3. Settled (10 minutes)</p><div class="card">
+<h3>Distance to target</h3>
+<div class="big">about 352 <small>yd</small></div>
+<p class="pm">± 3 yd</p>
+<div class="bar"><i style="width:100%;background:#2a8a45"></i></div>
+<p class="note">GPS on both boxes, 10 minutes. Updated 20 s ago.</p>
+<div class="sel"><span>Shooting profile: <b>.308 175 SMK</b></span><span>▾</span></div>
+<div class="dial"><div class="note" style="margin:0">From your 100 yd zero, dial up</div>
+<div class="up">5.3 MOA <span style="font-size:16px;font-weight:600">· 21 clicks</span></div>
+<div class="note" style="margin:2px 0 0">5.2 to 5.4 MOA for 349 to 355 yd</div>
+<div class="note" style="margin:6px 0 0">Wind (profile: 10 mph from 3 o'clock): hold 2.9 MOA right</div></div>
+<span class="btn">Use 352 yd on the dope card</span>
+</div></div>
+
+</div>
+<div class="callout"><b>How it works</b> (not shown on the page)
+<ul>
+<li>Each box averages its own GPS position, minute by minute. The target box radios its last few minutes to the bench box; the bench box compares the <b>same minutes</b> from both, so most of the GPS error (which both boxes share) cancels.</li>
+<li>The "±" comes from how much the minute-by-minute distances agree. It shrinks as the minutes add up.</li>
+<li>MOA or MIL, clicks, zero and wind all come from the Shooting profile you pick (your dope card). "Use 352 yd" picks that distance on the profile's dope card and reticle.</li>
+<li>If the boxes are moved, the averaging starts again by itself.</li>
+<li>Real accuracy will be measured on the two boards at a known distance before I promise ± 3 yd.</li>
+</ul></div>
+</body></html>

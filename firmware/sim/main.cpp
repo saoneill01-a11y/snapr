@@ -47,6 +47,9 @@ struct Opts {
   bool verbose = false;
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
+  double distMin = 0;            // --dist: keep running this many minutes after the shots and check the GPS distance
+  double gpsCommonM = 2.0;       // GPS error both boxes share (same satellites, same air), meters, wanders over ~2 min
+  double gpsOwnM = 0.6;          // each box's own GPS error (multipath, its antenna), meters, wanders over ~30 s
 } O;
 
 static void usage() {
@@ -63,6 +66,8 @@ static void usage() {
          "  --no-tilt      no tilt sensor fitted\n"
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
+         "  --dist MIN     run MIN more minutes after the shots (GPS averaging) and check the distance to the target\n"
+         "  --gps-err C O  GPS error shared by both boxes / each box's own, meters (default 2 0.6)\n"
          "  -v             print everything both boards print, every packet and every Bluetooth message\n");
 }
 
@@ -90,8 +95,32 @@ static std::string nmea(const std::string &body) {
   return "$" + body + t;
 }
 
-// the GPS: a pulse at the start of each UTC second (once it has a fix) and RMC + GGA text a bit later
-static void scheduleGps(sim::Board *b, int ppsPin, double fixAfterS, int64_t endNs) {
+// GPS position error, meters north and east, one value per UTC second: a slow wander (each second keeps most of the
+// last one) scaled to sd meters
+static std::vector<std::pair<double, double>> wander(int n, double sd, double tauS) {
+  std::vector<std::pair<double, double>> v(n);
+  double a = exp(-1 / tauS), k = sd * sqrt(1 - a * a), x = sim::gauss(sd), y = sim::gauss(sd);
+  for (int i = 0; i < n; i++) { x = a * x + sim::gauss(k); y = a * y + sim::gauss(k); v[i] = {x, y}; }
+  return v;
+}
+static std::vector<std::pair<double, double>> gpsCommon;   // shared by both boxes
+static const double LAT0 = 45.5, LON0 = -122.75;           // the bench (somewhere in Oregon)
+static const double BEARING = 33 * DEG;                    // the target from the bench: a bit east of north
+static std::string nmeaLatLon(double n, double e) {        // meters north/east of the bench -> "ddmm.mmmm,N,dddmm.mmmm,W"
+  const double p = LAT0 * DEG;   // meters per degree on the WGS84 ellipsoid (a textbook formula, as in gps.cpp)
+  double lat = LAT0 + n / (111132.92 - 559.82 * cos(2 * p) + 1.175 * cos(4 * p));
+  double lon = LON0 + e / (111412.84 * cos(p) - 93.5 * cos(3 * p));
+  char t[64];
+  double alat = fabs(lat), alon = fabs(lon);
+  snprintf(t, sizeof t, "%02d%07.4f,%c,%03d%07.4f,%c", (int)alat, (alat - (int)alat) * 60, lat < 0 ? 'S' : 'N', (int)alon,
+           (alon - (int)alon) * 60, lon < 0 ? 'W' : 'E');
+  return t;
+}
+
+// the GPS: a pulse at the start of each UTC second (once it has a fix) and RMC + GGA text a bit later.
+// (northM, eastM): where this box really is, from the bench
+static void scheduleGps(sim::Board *b, int ppsPin, double fixAfterS, int64_t endNs, double northM, double eastM) {
+  auto own = wander((int)(endNs / S) + 2, O.gpsOwnM, 30);
   const double utcAtZero = O.startSec + 0.3;   // the sim clock's zero is 0.3 s into a UTC second
   for (int k = 1; ; k++) {
     double secNs = (k - 0.3) * 1e9;            // UTC second boundary
@@ -106,8 +135,12 @@ static void scheduleGps(sim::Board *b, int ppsPin, double fixAfterS, int64_t end
       double edge = secNs + sim::gauss(20);    // the L76K's pulse: ~20 ns scatter
       sim::at((int64_t)edge, b, [b, ppsPin, edge] { sim::pinEdge(b, ppsPin, HIGH, edge); });
       sim::at((int64_t)edge + 100 * MS, b, [b, ppsPin, edge] { sim::pinEdge(b, ppsPin, LOW, edge + 100e6); });
-      text = nmea(std::string("GNRMC,") + tm + ",A,4530.0000,N,12245.0000,W,0.00,0.00,091226,,,A") +
-             nmea(std::string("GNGGA,") + tm + ",4530.0000,N,12245.0000,W,1,09,0.9,60.0,M,-20.0,M,,");
+      double n = northM + gpsCommon[k].first + own[k].first, e = eastM + gpsCommon[k].second + own[k].second;
+      std::string ll = nmeaLatLon(n, e);
+      char alt[16];
+      snprintf(alt, sizeof alt, "%.1f", 60.0 + (b->name == "target" ? 2.0 : 0.0) + 1.5 * gpsCommon[k].first + own[k].second);
+      text = nmea(std::string("GNRMC,") + tm + ",A," + ll + ",0.00,0.00,091226,,,A") +
+             nmea(std::string("GNGGA,") + tm + "," + ll + ",1,09,0.9," + alt + ",M,-20.0,M,,");
     } else {
       text = nmea(std::string("GNRMC,") + tm + ",V,,,,,,,091226,,,N") +
              nmea(std::string("GNGGA,") + tm + ",,,,,0,00,99.9,,,,,,");
@@ -194,6 +227,8 @@ int main(int argc, char **argv) {
     else if (a == "--no-tilt") sim::tiltFitted = false;
     else if (a == "--down") O.down = true;
     else if (a == "--mics") O.mics = true;
+    else if (a == "--dist") O.distMin = next();
+    else if (a == "--gps-err") { O.gpsCommonM = next(); O.gpsOwnM = next(); }
     else if (a == "-v") O.verbose = true;
     else { usage(); return a == "--help" || a == "-h" ? 0 : 2; }
   }
@@ -227,10 +262,12 @@ int main(int argc, char **argv) {
     shots.push_back(s);
     t += (int64_t)(sim::uniform(4.5, 7) * S);
   }
-  const int64_t endNs = t + 12 * S;
+  const int64_t endNs = t + 12 * S + (int64_t)(O.distMin * 60) * S;
 
-  scheduleGps(&T, tgt::PIN_GPS_PPS, 6, endNs);
-  scheduleGps(&B, bnch::PIN_GPS_PPS, 9, endNs);
+  gpsCommon = wander((int)(endNs / S) + 2, O.gpsCommonM, 120);
+  const double distM = O.rangeYd * YD;
+  scheduleGps(&T, tgt::PIN_GPS_PPS, 6, endNs, distM * cos(BEARING), distM * sin(BEARING));
+  scheduleGps(&B, bnch::PIN_GPS_PPS, 9, endNs, 0, 0);
 
   // the phone (Range Book)
   sim::at(3 * S, &B, [] { sim::phoneConnect(true); });
@@ -337,6 +374,16 @@ int main(int argc, char **argv) {
     num(ts, "mics", mics);
     if (lround(mics) != (O.mics ? 1 : 0)) fail("target status says mics %.0f, expected %d", mics, O.mics ? 1 : 0);
     printf("target status on the phone: %s\n", ts.c_str());
+  }
+  if (O.distMin > 0) {   // the GPS distance in the last status the phone got
+    std::string gd = lastStatus.find("\"gd\":{") != std::string::npos ? lastStatus.substr(lastStatus.find("\"gd\":{")) : "";
+    double n = 0, m = -1, pm = 0, dz = 0;
+    num(gd, "n", n); num(gd, "m", m); num(gd, "pm", pm); num(gd, "dz", dz);
+    double err = m - O.rangeYd * YD;
+    printf("GPS distance: %.1f m (%.1f yd) +/- %.1f m from %.0f minutes; truth %.1f m: off by %+.2f m (%+.2f yd); height %+.1f m (truth +2.0)\n",
+           m, m / YD, pm, n, O.rangeYd * YD, err, err / YD, dz);
+    if (n < 2) fail("GPS distance: only %.0f minutes compared", n);
+    else if (fabs(err) > fmax(pm, 1.0)) fail("GPS distance off by %.2f m, more than its +/- %.1f m", err, pm);
   }
   if (resent != (int)hits.size()) fail("SYNC 0 resent %d hits, expected %zu", resent, hits.size());
   if (!tgt::settings.tiltZeroed && sim::tiltFitted) fail("ZERO didn't reach the target");

@@ -224,6 +224,7 @@ static void handleEvent(const ShotTimes &st) {
 }
 
 // ---------------------------------------------------------------- status and incoming packets
+static uint32_t posDueMs = 0;   // when to send the position (sendPos), 0 = not due
 static void sendStatus() {
   PktStatus s = {};
   header(s.h, 'S', ++seq);
@@ -245,6 +246,25 @@ static void sendStatus() {
   s.uptimeS = millis() / 1000;
   s.chipTempC = (int8_t)tl.tempC;
   radioSend(&s, sizeof s);   // no resend: another comes in 30 s
+  posDueMs = millis() + 300; // then the position (the bench is busy with Bluetooth for a moment)
+}
+
+// the GPS position, minute by minute, for the bench box's distance to the target (gps.h)
+static void sendPos() {
+  GpsMin m[POS_MINS];
+  int n = gpsMinutes(m, POS_MINS);
+  if (!n) return;
+  PktPos p = {};
+  header(p.h, 'P', ++seq);
+  p.count = n;
+  for (int i = 0; i < n; i++) {
+    p.m[i].minute = m[i].minute;
+    p.m[i].lat = (int32_t)lround(m[i].lat * 1e7);
+    p.m[i].lon = (int32_t)lround(m[i].lon * 1e7);
+    p.m[i].altDm = (int16_t)lroundf(constrain(m[i].altM * 10, -32000.0f, 32000.0f));
+    p.m[i].n = m[i].n;
+  }
+  radioSend(&p, sizeof p);
 }
 
 static void handlePacket(const uint8_t *buf, int len) {
@@ -301,6 +321,13 @@ static void showSettings() {
   Serial.printf("GPS data: %lu bytes, %lu lines, %u satellites in view, %lu PPS pulses%s\n", (unsigned long)gd.bytes,
                 (unsigned long)gd.lines, gd.inView, (unsigned long)capturePpsCount(),
                 gd.bytes == 0 ? " (nothing from the GPS: check its plug and cable)" : "");
+  GpsPos p = gpsPos();
+  GpsMin gm[GPS_KEEP_MIN];
+  int nm = gpsMinutes(gm, GPS_KEEP_MIN);
+  if (p.ok)
+    Serial.printf("GPS position %.7f, %.7f, %.1f m up, HDOP %.1f | %d minutes averaged%s\n", p.lat, p.lon, p.altM, p.hdop, nm,
+                  p.hdop > GPS_MAX_HDOP ? " (HDOP too high: not used)" : "");
+  else Serial.println("GPS position: none yet");
   uint8_t bad = captureRestBad();
   for (int i = 0; i < 4; i++)
     if (bad & (1 << i))
@@ -392,6 +419,7 @@ void loop() {
   if (n > 0) handlePacket(buf, n);
   pumpSend();
   if (millis() - lastStatusMs > STATUS_EVERY_MS) { lastStatusMs = millis(); sendStatus(); }
+  if (posDueMs && (int32_t)(millis() - posDueMs) >= 0) { posDueMs = 0; sendPos(); }
   static String line;
   while (Serial.available()) {
     char c = Serial.read();

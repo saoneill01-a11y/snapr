@@ -7,7 +7,7 @@ Every packet starts with the same 7-byte header; a box ignores packets whose `pa
 |---|---|---|
 | magic | u8 | 0x53 ('S') |
 | version | u8 | 1 |
-| type | char | 'H' hit, 'S' status (target -> bench); 'A' ack, 'C' config (bench -> target) |
+| type | char | 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config (bench -> target) |
 | pairId | u16 | shared by a target box and its bench box (set with `pair N` on USB) |
 | seq | u16 | counts up per packet sent; an ack carries the seq it answers |
 
@@ -30,6 +30,13 @@ batteryMv u16, leanCdeg i16, rollCdeg i16, swayTenthDeg u8, flags u8 (bit 0 tilt
 bit 2 GPS fix), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:
 comparator LOW at rest = trigger level too close), frameWMm u16, frameHMm u16, tempTenthC i16, speedFps u16,
 shots u16, uptimeS u32, chipTempC i8 (inside the box, not the air).
+
+## 'P' position (target -> bench, 60 bytes): 0.3 s after each status, once the GPS has a whole minute; not acked (Dec 13)
+The target's GPS position averaged over each UTC minute (fixes with HDOP <= 2.5, at least 20 in the minute), its last
+up to 4 minutes, newest first, so a lost packet costs nothing. `count` u8, then 4 x { `minute` u16 (UTC minute of the
+day, 0-1439), `lat` i32 and `lon` i32 (1e-7 deg), `altDm` i16 (0.1 m), `n` u8 (fixes averaged) }. A minute more than
+20 m from the one before means the box was moved: both boxes drop the older minutes. The bench box averages its own
+position the same way and compares only the minutes both have (gps.h, design.md "GPS distance to the target").
 
 ## 'A' ack (bench -> target, 7 bytes)
 Header only; `seq` = the hit received. The target also acks a config with an 'A'.
