@@ -295,7 +295,7 @@ static void handleCommand(char *s) {
   const char *rest = s + strlen(word);
   if (!strcmp(word, "HELP")) {
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
-    Serial.println("ZERO (frame is plumb now) | PAIR n | STATUS | SYNC n | TEST");
+    Serial.println("ZERO (frame is plumb now) | PAIR n | STATUS | GPS | SYNC n | TEST");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
     Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the center, x right, y up; from a photo) | MICS OFF (back to w x h)");
   } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO")) {
@@ -358,6 +358,12 @@ static void handleCommand(char *s) {
       tgtAtMs = 0;
     }
     pushStatus();
+  } else if (!strcmp(word, "GPS")) {
+    GpsTime g = gpsTime();
+    GpsDiag gd = gpsDiag();
+    Serial.printf("GPS %s, %u sats used, %u satellites in view | %lu bytes, %lu lines, %lu PPS pulses%s\n",
+                  g.fix ? "fix" : "no fix", g.sats, gd.inView, (unsigned long)gd.bytes, (unsigned long)gd.lines,
+                  (unsigned long)capturePpsCount(), gd.bytes == 0 ? " (nothing from the GPS: check its plug and cable)" : "");
   } else if (!strcmp(word, "STATUS") || !strcmp(word, "STAT")) {
     pushStatus();
   } else if (!strcmp(word, "SYNC")) {
