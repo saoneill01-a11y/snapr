@@ -21,8 +21,8 @@ static const int PIN_FEM_CSD = 2;     // HIGH = front end enabled
 static const int PIN_FEM_CPS = 46;    // V4.2: HIGH = full power amplifier
 static const int PIN_FEM_CTX = 5;     // V4.3: LOW = receive through the low-noise amp
 // GPS (L76K)
-static const int PIN_GPS_RX = 38;     // data from the GPS
-static const int PIN_GPS_TX = 39;     // data to the GPS
+static const int PIN_GPS_RX = 39;     // data from the GPS (Heltec: GNSS_TX; checked on the board Dec 13)
+static const int PIN_GPS_TX = 38;     // data to the GPS
 static const int PIN_GPS_PPS = 41;
 static const int PIN_GPS_EN = 34;     // LOW = GPS on
 static const int PIN_GPS_RESET = 42;  // LOW = reset

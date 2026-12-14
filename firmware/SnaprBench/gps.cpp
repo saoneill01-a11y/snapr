@@ -7,6 +7,8 @@ static HardwareSerial &gpsSerial = Serial1;
 static char line[100];
 static int len = 0;
 static GpsTime now = {false, 0, 0, 0};
+static GpsDiag diag = {0, 0, 0};
+static uint8_t viewBy[6];   // satellites in view per system (GP GL GA GB BD GQ), from the GSV lines
 
 void gpsBegin() {
   pinMode(PIN_GPS_EN, OUTPUT);
@@ -44,6 +46,17 @@ static void parse(const char *s) {
     } else {
       now.fix = false;
     }
+  } else if (strncmp(s + 3, "GSV", 3) == 0) {
+    // $GPGSV,msgs,msgNo,inView,...   one set per system; add the systems up
+    static const char *sys[6] = {"GP", "GL", "GA", "GB", "BD", "GQ"};
+    for (int i = 0; i < 6; i++)
+      if (strncmp(s + 1, sys[i], 2) == 0) {
+        field(s, 3, f, sizeof f);
+        viewBy[i] = atoi(f);
+        int t = 0;
+        for (int k = 0; k < 6; k++) t += viewBy[k];
+        diag.inView = t > 255 ? 255 : t;
+      }
   } else if (strncmp(s + 3, "GGA", 3) == 0) {
     field(s, 7, f, sizeof f);
     now.sats = atoi(f);
@@ -53,9 +66,10 @@ static void parse(const char *s) {
 void gpsPoll() {
   while (gpsSerial.available()) {
     char c = gpsSerial.read();
+    diag.bytes++;
     if (c == '$') len = 0;
     if (c == '\r' || c == '\n') {
-      if (len > 6) { line[len] = 0; parse(line); }
+      if (len > 6 && line[0] == '$') { line[len] = 0; diag.lines++; parse(line); }
       len = 0;
     } else if (len < (int)sizeof(line) - 1) {
       line[len++] = c;
@@ -64,3 +78,4 @@ void gpsPoll() {
 }
 
 GpsTime gpsTime() { return now; }
+GpsDiag gpsDiag() { return diag; }

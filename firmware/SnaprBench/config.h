@@ -13,7 +13,7 @@ static const int PIN_LORA_CS = 8, PIN_LORA_SCK = 9, PIN_LORA_MOSI = 10, PIN_LORA
 static const int PIN_LORA_RST = 12, PIN_LORA_BUSY = 13, PIN_LORA_DIO1 = 14;
 static const int PIN_FEM_POWER = 7, PIN_FEM_CSD = 2, PIN_FEM_CPS = 46, PIN_FEM_CTX = 5;
 // GPS (L76K)
-static const int PIN_GPS_RX = 38, PIN_GPS_TX = 39, PIN_GPS_PPS = 41;
+static const int PIN_GPS_RX = 39, PIN_GPS_TX = 38, PIN_GPS_PPS = 41;   // RX 39 = data from the GPS (checked Dec 13)
 static const int PIN_GPS_EN = 34, PIN_GPS_RESET = 42, PIN_GPS_STANDBY = 40;
 
 static const uint32_t SHOT_WINDOW_US = 5000;    // after the first edge, wait this long (to see how long the pulse is)

@@ -297,6 +297,10 @@ static void showSettings() {
   Serial.printf("tilt: %s%s, lean %.2f deg, roll %.2f deg, sway %.1f deg | GPS %s, %u sats | battery %u mV\n",
                 tiltPresent() ? "found" : "NOT FOUND", settings.tiltZeroed ? "" : " (not zeroed)", tl.leanDeg,
                 tl.rollDeg, tl.swayDeg, g.fix ? "fix" : "no fix", g.sats, batteryMv());
+  GpsDiag gd = gpsDiag();
+  Serial.printf("GPS data: %lu bytes, %lu lines, %u satellites in view, %lu PPS pulses%s\n", (unsigned long)gd.bytes,
+                (unsigned long)gd.lines, gd.inView, (unsigned long)capturePpsCount(),
+                gd.bytes == 0 ? " (nothing from the GPS: check its plug and cable)" : "");
   uint8_t bad = captureRestBad();
   for (int i = 0; i < 4; i++)
     if (bad & (1 << i))

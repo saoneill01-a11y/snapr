@@ -13,3 +13,7 @@ struct GpsTime {
 void gpsBegin();
 void gpsPoll();          // call often from loop(): reads the serial text
 GpsTime gpsTime();
+// For checking the GPS on USB: bytes received since power-on, good NMEA lines, satellites it can see (all
+// systems, before a fix) and PPS pulses counted.
+struct GpsDiag { uint32_t bytes, lines; uint8_t inView; };
+GpsDiag gpsDiag();
