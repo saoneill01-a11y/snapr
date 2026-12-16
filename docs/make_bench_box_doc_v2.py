@@ -245,7 +245,6 @@ checkbox_list(["Box (print_bench_box.stl) and lid in two colors (print_bench_lid
                "One color only? print_bench_lid.stl works too",
                "TPU gasket (print_bench_gasket_TPU.stl)",
                "4 TPU feet (print_bench_foot_TPU_x4.stl, print it 4 times)",
-               "Mic holder (print_bench_mic_holder.stl), PETG or PLA: a small print, standing up the way it loads, no supports",
                "4 M3 heat-set inserts, 4 M3 x 10 mm screws (lid), 8 M2 x 6 mm self-tapping screws (Heltec and perfboard)",
                "Double-sided tape and hot glue"])
 tip("Files are in docs/cad/bench. Build and test the wiring on the bench first; it goes into the box in section 7.")
@@ -524,9 +523,7 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
        "posts, the side with the CE and FCC marks facing up, USB-C end in the front-wall slot, M2 x 6 screws.",
        "LiPo: double-sided tape, flat on the floor on the left, about 4 mm from the left wall so the button's nut "
        "clears it.",
-       ("Mic holder: ", "try it dry first: its ring goes into the front-wall mic hole and its foot stands on the floor. "
-        "Then put double-sided tape or a little glue on its flat face, off the ring, and push it home."),
-       ("Mic board: ", "slide it down into the holder's two grooves, the mic toward the wall and the wires at the top, "
+       ("Mic board: ", "slide it down into the two grooves of the holder behind the mic hole, the mic toward the wall and the wires at the top, "
         "until it stops (picture below). One small dab of hot glue where the board meets the top of a groove keeps it there; it "
         "peels off if the board has to come out. Keep glue off the mic and the gain screw."),
        ("GPS module: ", "on the inside of the lid, over the Heltec, the tan square patch facing up toward the sky "
@@ -545,8 +542,10 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
        "off. It peels off later if you need it out.",
        "Tuck the wires in so nothing is pinched. Gasket on the rim, lid on, four M3 x 10 screws, snug.",
        "Feet: press the four TPU feet into the round pockets in the bottom corners. They hold by squeeze, no glue."])
-sub("The mic holder")
-picture(ROOT / "img" / "cad_bench_mic.png", 6.6)
+sub("The mic board in its holder")
+picture(ROOT / "img" / "cad_bench_mic.png", 6.4)
+tip("Printed your box before Dec 16, 2026? It has no holder. Print print_bench_mic_holder.stl (a small part, no supports), "
+    "push its ring into the mic hole with its foot on the floor, and hold it with double-sided tape or a little glue.")
 
 # ---------------------------------------------------------------- 8 test with the target
 doc.add_heading("8. Test it with the target box", 1)
