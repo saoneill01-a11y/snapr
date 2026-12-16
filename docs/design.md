@@ -500,7 +500,8 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   mics added to an existing target (long-range steel can be 6 x 6 ft and not square); the PVC frame doesn't need it.
   Four reusable 75 mm caps, white face with a black AprilTag 36h11 (ids 1-4), 2-color matte print, socket 14.2 mm
   (3 crush ribs) over the cover's 14 mm housing, resting on the housing top; tag center = mic center; big number on
-  the back. Use: caps on, tape mic 1 to mic 2 (sets the scale: a letter-size sheet is too small a baseline for 6 ft),
+  the back, in its mic's corner since Dec 16 (looking at the back: 1 top left, 2 top right, 3 bottom left, 4 bottom
+  right; all four on one plate: `SNAPR_Target_Corner_Markers.3mf`). Use: caps on, tape mic 1 to mic 2 (sets the scale: a letter-size sheet is too small a baseline for 6 ft),
   one straight-on photo, as close as still fits all four caps, the app finds the four tags and works out the
   positions, caps off.
   **Built Dec 11 (not tried on a real photo yet):** firmware fw 0.3.0: bench `MICS x1 y1 ... x4 y4` (mm) / `MICS OFF`,

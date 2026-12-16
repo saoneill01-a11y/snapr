@@ -2,7 +2,8 @@
 
 Printed face down: the face (z = 0) carries the black AprilTag 36h11 pattern, 0.6 mm deep, as its own body
 ("Pattern", 2nd color); the white body "Cap" has the 75 mm plate, the socket for the mic cover's 14 mm housing
-(bore 14.2, three ribs to 13.9, 0.6 lead-in), and the mic number raised on the back.
+(bore 14.2, three ribs to 13.9, 0.6 lead-in), and the mic number raised on the back, in
+the corner of its own mic (1 top left, 2 top right, 3 bottom left, 4 bottom right, looking at the back).
 Seen from the front (from -z) image right is world -x, so columns are mirrored here.
 Run: ~/Library/Caches/blipr-venv/bin/python make_marker_cap.py N, then run the JSON as a SolidCraft batch.
 SolidCraft only reads files in its own temp folder: copy the JSON and Arial Black.ttf there and point FONT at it.
@@ -15,6 +16,7 @@ N = int(sys.argv[1])
 FONT = sys.argv[2] if len(sys.argv) > 2 else "/System/Library/Fonts/Supplemental/Arial Black.ttf"
 PLATE, T, CELL, INLAY, GROW = 75.0, 3.0, 7.5, 0.6, 0.02
 BORE, SLEEVE_OD, SLEEVE_L, RIB_IN, RIB_W, RIB_H, LEAD = 14.2, 20.0, 5.0, 13.9 / 2, 1.2, 4.4, 0.6
+NUMBER_AT = {1: [-24, 24], 2: [24, 24], 3: [-24, -24], 4: [24, -24]}
 
 img = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11), N, 8)
 runs = []                                    # (row, first col, last col) of black cells
@@ -50,7 +52,7 @@ steps = [
                                          "targets": ["Cap"], "name": "Rib"}},
     {"command": "solid.pattern.circular", "params": {"features": ["Rib"], "axis": "Z", "count": 3, "name": "Ribs"}},
     {"command": "sketch.create", "params": {"plane": "XY", "offset": T, "name": "Number sketch"}},
-    {"command": "sketch.text", "params": {"text": str(N), "at": [-24, 24], "height": 14, "align": "center",
+    {"command": "sketch.text", "params": {"text": str(N), "at": NUMBER_AT[N], "height": 14, "align": "center",
                                          "vertical_align": "middle", "font": FONT}},
     {"command": "sketch.finish", "params": {}},
     {"command": "solid.extrude", "params": {"distance": 0.8, "operation": "join", "name": "Number"}},
