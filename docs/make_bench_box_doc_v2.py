@@ -339,9 +339,9 @@ JOBS = [
                (2, "Mic OUT", "that hole", PURPLE, T),
                (3, "Mic GND", "GND rail (hole 7, row 15)", BLACK, T),
                (4, "Mic VCC", "3V3 rail, right end (hole 10, row 4)", ORANGE, T)],
-         steps=[("Gain screw: ", "the tiny screw on the back of the mic board. Turn it gently fully counterclockwise "
-                                 "(minimum): it turns less than a full turn, so stop when it stops. The shot is "
-                                 "close and loud."),
+         gain=True,
+         steps=[("Gain screw first: ", "set it to minimum with the meter before you solder the wires (the picture after "
+                                       "these steps shows where the probes go)."),
                 ("Mic wires: ", "about 10 cm, soldered straight into the mic board's holes."),
                 ("Wires 1 to 4: ", "as in the table. Wire 4 comes round the right side of the board to the end of "
                                    "the 3V3 rail.")],
@@ -396,6 +396,19 @@ for j, job in enumerate(JOBS, 1):
     has_under = f"under{j}" in pics
     sub("Do it in this order")
     steps(job["steps"])
+    if job.get("gain"):
+        sub("Set the mic's gain with the meter", new_page=True)
+        para("The gain screw has no stop, so you can't feel where minimum is: the meter shows it. The shot is close and "
+             "loud, so minimum is plenty, and high gain makes the box trigger on sounds around the house.")
+        picture(ROOT / "img" / "mic_gain.png", 6.2)
+        steps(["No power on the mic. If it's already wired in: button off, USB unplugged, and unplug the Heltec's battery "
+               "lead. Meter on ohms, 200k.",
+               "One probe on the OUT pad, the other on the end of the small black part marked 223 that is nearest the GND "
+               "and VCC letters.",
+               "Turn the gain screw slowly with a small screwdriver, lightly. Stop at the LOWEST reading: 0.1 on the 200k "
+               "setting, or anything under 1. The meter showing nothing means the gain is very high: keep turning. Just "
+               "past the lowest point the reading jumps up again: go back a little.",
+               "A small dab of nail polish on the screw's edge keeps it there; keep it off the mic."])
     short = 9.4 - 0.27 * (len(job["check"]) + 2) - 0.4
     sub(f"Job {j}: on top of the board", new_page=True)
     board_picture(pics[f"top{j}"], 8.6 if has_under else short)
@@ -455,13 +468,17 @@ warn("If anything gets warm, switch off at once and check that part's wires. A w
 
 # ---------------------------------------------------------------- 5 level
 doc.add_heading("5. Set the trigger level", 1)
-para("The mic's output rests at about 1.65 V in a quiet room. The pot sets a level just above that; a bang that "
-     "crosses it fires the chip.")
+para("The mic's output rests at about 1.67 V in a quiet room. The pot sets a level 0.22 V above that, so about 1.90 V; "
+     "a bang that crosses it fires the chip. Set the mic's gain first (job 3).")
 steps(["Quiet room, button on. Meter on volts, black probe on the GND rail.",
-       "Red probe on the mic's OUT pad. Write down the reading (about 1.65 V).",
-       "Red probe on socket pin 5 (or the pot's middle leg). Turn the pot until it reads 0.10 V MORE than your "
-       "number (about 1.75 V). One full turn moves it about 0.13 V, so that's less than a turn.",
-       "If the crack goes DOWN (CRACK DOWN sent): 0.10 V LESS than your number instead (about 1.55 V), same pin 5."])
+       "Red probe on socket pin 12 (the chip's ground): it must read 0 V. If it reads anything else, stop and fix "
+       "job 1's black wires: without a ground the pot hardly moves the level and the mic fires all the time.",
+       "Red probe on the mic's OUT pad. Write down the reading (about 1.67 V).",
+       "Red probe on socket pin 5 (or the pot's middle leg). Turn the pot until it reads 0.22 V MORE than your "
+       "number (about 1.90 V). One full turn moves it about 0.13 V.",
+       "If the crack goes DOWN (CRACK DOWN sent): 0.22 V LESS than your number instead (about 1.45 V), same pin 5."])
+tip("Don't set the level much above 1.90 V to stop false triggers: the chip runs from the battery and could miss shots "
+    "once the battery gets low. Check the gain instead.")
 tip("At the range, a neighbor's shot will fire it too. That's fine: Range Book only keeps shots that BLIPR saw.")
 
 # ---------------------------------------------------------------- 6 program
@@ -476,7 +493,7 @@ steps(["Plug the Heltec into the Mac with the USB-C cable (button on).",
        "then: arduino-cli monitor -p PORT -c baudrate=115200.",
        "If the upload can't find the board: hold the Heltec's PRG button, tap RST, let go of PRG, and try again.",
        "The serial monitor prints \"SNAPR bench box\" and \"pair 1, listening\".",
-       "Clap near the mic: it prints \"shot 1: ...\" and the white LED blinks.",
+       "Clap hard about 6 inches from the mic: it prints \"shot 1: ...\" and the white LED blinks.",
        "Type TEST: it prints a made-up hit. Type HELP for the other commands."])
 table([["Message", "Means"],
        ["warning: the bench mic's comparator is LOW at rest", "The level is too close to rest: turn the pot so pin 5 "
@@ -530,7 +547,7 @@ doc.add_heading("8. Test it with the target box", 1)
 steps(["Both boxes on, a few meters apart, bench box on USB to the Mac with the serial monitor open.",
        "Within 30 seconds the bench box prints \"target status: battery ... signal ... dBm\". That means the radio "
        "link works and the two are paired.",
-       "Try it at a distance: carry the target box away. The status keeps arriving every 30 s; the signal number "
+       "Try it at a distance: carry the target box away. The status keeps arriving every 30 s for the first 5 minutes (then every 2 minutes; switch the target box off and on to start again); the signal number "
        "drops (-110 dBm or so is the edge).",
        "Range Book: SNAPR isn't in Range Book yet, so skip this step for now. (When it is: Tools → SNAPR, connect "
        "to \"RB SNAPR\"; it shows both boxes' battery, GPS and radio.)"])
@@ -553,9 +570,9 @@ table([["What happens", "Check"],
         "BAT+, black to GND; try another USB-C cable"],
        ["No \"target status\"", "Both antennas on and standing up (or down), not sideways; both boxes on the same "
         "pair number; target box switched on"],
-       ["Never hears the shot", "Level too far from rest: set pin 5 to 0.05 V above rest; mic OUT to pin 4"],
-       ["Fires all the time", "Level too close to rest: set pin 5 to 0.15 to 0.20 V above rest; pins 6 to 11 "
-        "grounded"],
+       ["Never hears the shot", "Level too far from rest: set pin 5 to 0.10 V above rest; mic OUT to pin 4"],
+       ["Fires all the time", "Pin 12 reads 0 V? Gain at minimum (job 3)? Pin 5 at 0.22 V above rest? Pins 6 to 11 "
+        "grounded?"],
        ["Acts up when the battery is low", "Charge it: the chip needs the battery above about 3.4 V"]],
       [2.5, 3.9])
 
