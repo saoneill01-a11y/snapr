@@ -266,8 +266,21 @@ doc.add_page_break()
 doc.add_heading("2. Make the four mic pods", 1)
 para("Each pod is a mic board with an aux cable soldered straight on. The plug on the other end goes into the box.")
 picture(pics["pods"], 6.2)
-steps(["Turn the mic board's gain screw (the tiny screw on the back) gently fully counterclockwise (minimum). It "
-       "turns less than one full turn: stop when it stops. Do the same on all four, so they match.",
+sub("First, set each mic's gain with the meter")
+para("Do this before the boards go in their fittings, while you can reach both sides. The gain screw has no stop, so you "
+     "can't feel where minimum is: the meter shows it. High gain makes the box trigger on sounds around the house.")
+picture(ROOT / "img" / "mic_gain.png", 6.2)
+steps(["No power on the mic: not plugged into the box. Meter on ohms, 200k.",
+       "One probe on the OUT pad, the other on the end of the small black part marked 223 that is nearest the GND and "
+       "VCC letters.",
+       "Turn the gain screw slowly with a small screwdriver, lightly. Stop at the LOWEST reading: 0.1 on the 200k "
+       "setting, or anything under 1. That is minimum gain. The meter showing nothing means the gain is very high: "
+       "keep turning. Just past the lowest point the reading jumps up again: go back a little.",
+       "Do the same on all four, so they match. A small dab of nail polish on the screw's edge keeps it there; keep it "
+       "off the mic.",
+       ])
+sub("Then solder the cables")
+steps([
        "Cut one plug off an aux cable, about 5 cm from that plug, and keep the long piece. Make the pods with the "
        "printed fittings in hand (SNAPR Target Frame Guide): push the cut end in through the fitting's cable hole "
        "BEFORE you solder, because the plug won't fit through later. Mics 1 and 2 go in the elbows, 3 and 4 in the Ts. "
@@ -488,7 +501,8 @@ checkbox_list(["LoRa antenna on: the pigtail's tiny plug clicked onto the Heltec
                "Every jack's R lug to the 3V3 rail DOES beep",
                "Jack 1, 2, 3, 4 T lugs to socket pins 4, 6, 8, 10 DO beep (touch the solder joints)",
                "Neighboring socket pins do NOT beep to each other (a bare link touching two pads does this)",
-               "Socket pin 3 to BAT+ and pin 12 to GND DO beep",
+               "Socket pin 3 to BAT+ and pin 12 to the GND RAIL DO beep. Don't skip this one: if the GND spine under the chip isn't "
+               "joined to the rail, the pots barely move the levels and the mics fire all the time",
                "Pot 1, 2, 3, 4 middle legs to socket pins 5, 7, 9, 11 DO beep",
                "Socket pins 2, 1, 14, 13 to Heltec 6, 45, 3, 4 DO beep",
                "GY-521 SDA to Heltec 17 and SCL to Heltec 18 DO beep",
@@ -515,18 +529,23 @@ tip("To charge the battery: button ON, then plug in the USB-C (with the button o
 
 # ---------------------------------------------------------------- 6 levels
 doc.add_heading("6. Set the four trigger levels", 1)
-para("Each mic rests at about 1.65 V in a quiet room. Each pot sets a level a little above its own mic's resting "
-     "point. Set all four the same distance above rest, so all four mics fire the same way.")
+para("Each mic rests at about 1.67 V in a quiet room. Each pot sets a level above its own mic's resting point: 0.22 V "
+     "above, so about 1.90 V. Set all four the same distance above rest, so all four mics fire the same way. Set the "
+     "gains first (section 2).")
 steps(["Quiet room, pods plugged in, button on. Meter on volts, black probe on the GND rail.",
+       "Red probe on socket pin 12 (the chip's ground): it must read 0 V. If it reads anything else, stop: the GND spine "
+       "isn't joined to the GND rail (job 3).",
        "Mic 1: red probe on socket pin 4, write down the reading. Red probe on pin 5 (or pot 1's middle leg), turn "
-       "pot 1 until it reads 0.10 V more. For example: rest 1.64 V, set 1.74 V. Touch one pin only: a probe "
+       "pot 1 until it reads 0.22 V more. For example: rest 1.68 V, set 1.90 V. Touch one pin only: a probe "
        "touching two pins at once can short them.",
        "Do the same for the other three (table below)."])
-tip("One full turn of the pot moves the level about 0.13 V, so 0.10 V is less than a turn. Turn slowly and watch "
-    "the meter.")
-tip("set each one 0.10 V LESS than its rest reading instead (rest 1.64 V, set 1.54 V), on the same pins.",
+tip("One full turn of the pot moves the level about 0.13 V. Which way is up differs: P1 and P4 go up clockwise, P2 and P3 "
+    "counterclockwise. If a full turn hardly changes the reading, check pin 12 again.")
+tip("Don't set the levels much above 1.90 V to stop false triggers: the chip runs from the battery and could miss shots "
+    "once the battery gets low. Check the gains instead.")
+tip("set each one 0.22 V LESS than its rest reading instead (rest 1.68 V, set 1.46 V), on the same pins.",
     label="If the crack goes DOWN (crack down sent): ")
-table([["Mic", "Rest: measure on", "Pot", "Set to rest + 0.10 V on"],
+table([["Mic", "Rest: measure on", "Pot", "Set to rest + 0.22 V on"],
        ["1", "socket pin 4", "P1", "socket pin 5"],
        ["2", "socket pin 6", "P2", "socket pin 7"],
        ["3", "socket pin 8", "P3", "socket pin 9"],
@@ -541,8 +560,10 @@ table([["Type", "You should see"],
        ["show", "the settings, \"tilt: found\", the GPS (no fix indoors is normal) and the battery"],
        ["test 2 3", "\"put in (2.00, 3.00) in, got (2.000, 3.000) in\": the math works on this board"],
        ["crack up  (or crack down)", "which way the crack moves the mic signal; show prints it. UP to start"],
-       ["(clap near the pods)", "\"event: mics 1234 ...\" then \"ignored: long pulses\": a clap is a blast, not a "
-                                "crack, so it's ignored. All four mics showing means all four are wired right"]],
+       ["(stay quiet for a minute)", "nothing, or a blip from one mic now and then"],
+       ["(clap hard 6 in from mic 1, then 2, 3 and 4)", "\"event: mics 1234\", then each mic's time: the mic you clapped at shows 0.0 "
+        "(it heard it first), the others up to about 3000. All four right means all four are wired right. A clap can "
+        "show up as a hit; that's normal"]],
       [1.6, 4.8])
 table([["What happens", "Check"],
        ["Light never comes on", "Battery the right way round; button wires on C and NO; light on + and −"],
@@ -550,14 +571,14 @@ table([["What happens", "Check"],
         "BAT+, black to GND; try another USB-C cable"],
        ["A pin reads 0 V at rest", "That pod's plug, its cable joints, the jack's lugs (T/R/S mixed up?)"],
        ["One mic never fires", "Its level too far above rest; its tip wire to the chip"],
-       ["One mic fires all the time", "Its level too close to rest (or below it): turn its pot until its level pin "
-        "reads a little higher"],
+       ["Mics fire all the time in a quiet room", "Pin 12 reads 0 V? Gain at minimum (section 2)? Level 0.22 V above rest?"],
+       ["Turning a pot hardly moves its level", "The chip's ground: socket pin 12 to the GND rail must beep (job 3)"],
        ["\"tilt: NOT FOUND\"", "The GY-521's four wires (job 7): SDA to 17, SCL to 18"],
        ["Acts up when the battery is low", "Charge it: the chip needs the battery above about 3.4 V"]],
       [2.5, 3.9])
 tip("The first shots at the range show it. Hits that land where the bullet went: it's UP, nothing to do. Hits all "
     "over the place, or most lines saying bad fit: send CRACK DOWN from the bench box (it sets the target too), "
-    "then set all four levels 0.10 V BELOW rest (section 6).", label="UP or DOWN: ")
+    "then set all four levels 0.22 V BELOW rest (section 6).", label="UP or DOWN: ")
 doc.add_page_break()
 # ---------------------------------------------------------------- 8 box
 doc.add_heading("8. Put it in the box", 1)
