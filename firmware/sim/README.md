@@ -16,6 +16,11 @@ Useful runs: `--range 50`, `--range 1000 --speed 1500`, `--loss 0.3` (radio drop
 4 times a second, so shots land during sends and on the blip its radio puts on mics 1 and 3 as it switches off
 (`--no-blip` turns the blip off). A shot landing within ~1 ms of a blip can still be lost: that run may lose one.
 
+`./snapr_sim --ota-restart`: a target that restarted by itself keeps its Bluetooth off. `./snapr_sim --ota` also tries changing the pair number.
+`./snapr_sim --ota`: firmware updates over Bluetooth instead of shots, on both boxes: the other box's file, BLIPR's file, a bad
+checksum, the phone leaving half way, going silent, missing pieces, bangs during an update, a good update, the target's
+Bluetooth window, and keeping or dropping the new program after the restart (`ota_test.cpp`).
+
 ## How it works
 - Each program is built inside its own C++ namespace (`target_*.cpp`, `bench_*.cpp` just `#include` the real files),
   over stand-ins for the Arduino, ESP-IDF, RadioLib and Bluetooth calls (`fake/`).

@@ -7,8 +7,8 @@ Every packet starts with the same 7-byte header; a box ignores packets whose `pa
 |---|---|---|
 | magic | u8 | 0x53 ('S') |
 | version | u8 | 1 |
-| type | char | 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config (bench -> target) |
-| pairId | u16 | shared by a target box and its bench box (set with `pair N` on USB) |
+| type | char | 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config, 'M' mic positions, 'N' new pair number (bench -> target) |
+| pairId | u16 | shared by a target box and its bench box (bench command `PAIR N` changes both; `pair N` on the target's USB) |
 | seq | u16 | counts up per packet sent; an ack carries the seq it answers |
 
 ## 'H' hit (target -> bench, 39 bytes): sent up to 3 times until acked (one at a time)
@@ -25,11 +25,11 @@ Every packet starts with the same 7-byte header; a box ignores packets whose `pa
 | usIntoSec | u32 | GPS: microseconds into that second |
 | batteryMv | u16 | |
 
-## 'S' status (target -> bench, 33 bytes): every 30 s for the first 5 min, then every 2 min; also after a config and when a mic starts or stops missing shots; not acked
+## 'S' status (target -> bench, 36 bytes): every 30 s for the first 5 min, then every 2 min; also after a config and when a mic starts or stops missing shots; not acked
 batteryMv u16, leanCdeg i16, rollCdeg i16, swayTenthDeg u8, flags u8 (bit 0 tilt sensor found, bit 1 tilt zeroed,
-bit 2 GPS fix), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:
+bit 2 GPS fix, bit 3 mic positions from a photo, bit 4 Bluetooth on for an update), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:
 comparator LOW at rest = trigger level too close), frameWMm u16, frameHMm u16, tempTenthC i16, speedFps u16,
-shots u16, uptimeS u32, chipTempC i8 (inside the box, not the air).
+shots u16, uptimeS u32, chipTempC i8 (inside the box, not the air), fw u8 x 3 (firmware version, e.g. 0 5 0; added Dec 15, older targets send 33 bytes without it).
 
 ## 'P' position (target -> bench, 60 bytes): 0.3 s after each status, once the GPS has a whole minute; not acked (Dec 13)
 The target's GPS position averaged over each UTC minute (fixes with HDOP <= 2.5, at least 20 in the minute), its last
@@ -49,11 +49,15 @@ Header only; `seq` = the hit received. The target also acks a config with an 'A'
 | speedFps | u16 | 0 (bullet speed AT THE TARGET: Range Book from BLIPR's speed and the BC) |
 | descentCdeg | i16 | -32768 (bullet's downward angle at the target, from Range Book's drop table) |
 | limitFt | u8 | 255 (ignore hits farther than this from the center; 0 = no limit) |
-| command | u8 | 0 none; 1 = zero the tilt (the frame is plumb now); 2 = crack UP, 3 = crack DOWN (kept in flash; same wiring, the pots set above or below rest) |
+| command | u8 | 0 none; 1 = zero the tilt (the frame is plumb now); 2 = crack UP, 3 = crack DOWN, 4 = Bluetooth on for 10 min (firmware update, see `../SnaprBench/PROTOCOL.md`), 5 = Bluetooth off (crack is kept in flash; same wiring, the pots set above or below rest) |
 
 Mic positions ('M', bench -> target, acked like a config; Dec 11): `on` u8 (1 = use these, 0 = back to the frame
 rectangle), then mic 1-4 x and y, i16 mm from the frame center, x right and y up as seen from the bench. Kept in flash
 (key "m"). Status `flags` bit 3 = mic positions from a photo in use.
+
+New pair number ('N', bench -> target, 9 bytes; target fw 0.5.1, Dec 15): `newPair` u16, 1-65535. Sent and acked under the OLD
+number. The target changes first and keeps answering repeats under the old number until it's switched off; the bench box
+changes only when it gets the ack, so a lost ack can't split them up (send it again).
 
 ## What the bench box / Range Book does with it
 - Ack hits; drop repeats (same seq).

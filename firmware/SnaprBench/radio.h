@@ -8,7 +8,8 @@ static const uint8_t PKT_VERSION = 1;
 #pragma pack(push, 1)
 struct PktHeader {
   uint8_t magic, version;
-  char type;            // 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config, 'M' mic positions (bench -> target)
+  char type;            // 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config, 'M' mic positions,
+                        // 'N' new pair number (bench -> target)
   uint16_t pairId;
   uint16_t seq;
 };
@@ -30,7 +31,8 @@ struct PktStatus {
   uint16_t batteryMv;
   int16_t leanCdeg, rollCdeg;
   uint8_t swayTenthDeg;
-  uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix, bit3 mic positions from a photo
+  uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix, bit3 mic positions from a photo,
+                        // bit4 Bluetooth on for an update
   uint8_t sats;
   uint8_t micDead;      // bits 0-3: mic missed the last 3 shots the others heard
   uint8_t micRestLow;   // bits 0-3: comparator LOW at rest (trigger level too close to rest)
@@ -40,7 +42,9 @@ struct PktStatus {
   uint16_t shots;
   uint32_t uptimeS;
   int8_t chipTempC;
+  uint8_t fw[3];        // the target's firmware version, e.g. 0, 5, 0 (added Dec 15; older targets send the packet without it)
 };
+static const int PKT_STATUS_OLD = sizeof(PktStatus) - 3;   // a status without fw
 struct PktAck {
   PktHeader h;          // seq = the packet being acknowledged
 };
@@ -51,13 +55,20 @@ struct PktConfig {
   uint16_t speedFps;            // 0 = leave as is
   int16_t descentCdeg;          // -32768 = leave as is
   uint8_t limitFt;              // 255 = leave as is
-  uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN
+  uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN,
+                                // 4 Bluetooth on for 10 min (firmware update), 5 Bluetooth off
 };
 // mic positions measured from a photo (Range Book's marker caps, Dec 11); acked like a config
 struct PktMics {
   PktHeader h;
   uint8_t on;                   // 1 use these positions; 0 back to the rectangle (frame W x H)
   int16_t xyMm[4][2];           // mic 1-4: x right, y up from the frame center, as seen from the bench, mm
+};
+// take this pair number (Dec 15, target 0.5.1 and newer). Sent and acked under the OLD number; the bench box changes its own
+// only after the ack. The target keeps answering repeats under the old number, in case its ack got lost.
+struct PktPair {
+  PktHeader h;
+  uint16_t newPair;             // 1-65535
 };
 // the target's GPS position, minute by minute (Dec 13): sent 0.3 s after each status; not acked (the next one
 // repeats the same minutes). Newest minute first.

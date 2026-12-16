@@ -666,3 +666,22 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   y 22-43 over the button (two pieces, y 13-22 and 43-58). Lid screws, inserts and gasket unchanged (gasket file not
   re-exported). The nut reaches ~8 mm below the button's center, so the LiPo sits ~4 mm off the left wall (guide says so).
   Box and lid need printing again; gasket and feet don't.
+
+## Firmware updates over Bluetooth (Dec 15)
+- Both boxes update from Range Book (hidden page, Firmware card), so no computer is needed at the range. Each needs fw 0.5.0
+  put on once by USB. How it works and what is refused: `firmware/SnaprBench/PROTOCOL.md` "Firmware update".
+- Target box: its Bluetooth stays off while shooting (one less radio near the mics). It's on for 2 minutes after the box is
+  switched on (Sean, Dec 15, fw 0.5.1), so it can be updated without the bench box: off, on, tap Update. Not after a restart by
+  itself. Or Range Book asks for it through the bench box and LoRa: 10 minutes. The phone has to be next to the target.
+- **Two SNAPRs side by side** (Sean, Dec 15, fw 0.5.1): the Bluetooth names carry the pair number ("RB SNAPR 7", "SNAPR target
+  7"); Range Book's Set pair number changes both boxes (target first, the bench box only once it has the answer). Boxes
+  start as pair 1: give every new set its own number and a sticker. Two sets on the same number: switch one set off
+  while the other changes.
+- The target box needs the flat Bluetooth antenna from its Heltec kit. Place (OK'd by Sean Dec 15): inside the right wall beside the
+  Heltec (bare there in the CAD, 8.6 mm of room), mockup `docs/img/mock_target_bt.png` (`docs/mockup_target_bt.py`).
+  In the target box guide since Dec 15; no CAD change needed.
+- Tested in the simulator (`snapr_sim --ota`, `--ota-restart`) and on the boards from Sean's phone Dec 15 (0.5.0): bench box
+  good update and one broken off at 56% (old program ran on); target box good update, settings kept. Then 0.5.1 on both
+  from the phone, the target's broken-off update, its Bluetooth after power-on, and the pair number 1 -> 2 -> 1 on both boxes:
+  all good. Advertising doesn't set off the mics (0 triggers in 250 s on, 250 s off, indoors; no phone connected). Still not
+  tried on a board: going back when a new program doesn't start.

@@ -502,7 +502,8 @@ table([["Message", "Means"],
        ["no \"gs\" in the shot line", "No GPS time yet: give it a few minutes outdoors (it still works without)"]],
       [3.0, 3.4])
 tip("Pairing: the bench box and target box both start as pair 1, which is all you need. If someone else at the "
-    "range has a SNAPR too, give yours another number: PAIR 2 here, and pair 2 on the target box's USB.")
+    "range has a SNAPR too, give yours another number in Range Book (Set pair number) while theirs is switched off: it "
+    "changes both boxes, and their Bluetooth names show the number. Put a sticker with it on both.")
 doc.add_page_break()
 
 # ---------------------------------------------------------------- 7 box
@@ -550,7 +551,7 @@ steps(["Both boxes on, a few meters apart, bench box on USB to the Mac with the 
        "Try it at a distance: carry the target box away. The status keeps arriving every 30 s for the first 5 minutes (then every 2 minutes; switch the target box off and on to start again); the signal number "
        "drops (-110 dBm or so is the edge).",
        "Range Book: SNAPR isn't in Range Book yet, so skip this step for now. (When it is: Tools → SNAPR, connect "
-       "to \"RB SNAPR\"; it shows both boxes' battery, GPS and radio.)"])
+       "to \"RB SNAPR 1\"; it shows both boxes' battery, GPS and radio.)"])
 para("Real hits need a supersonic bullet through the frame, so the first true test is at the range.")
 
 # ---------------------------------------------------------------- 9 at the range

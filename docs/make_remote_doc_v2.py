@@ -228,8 +228,8 @@ doc.add_page_break()
 # ---------------------------------------------------------------- 1 parts
 doc.add_heading("1. Check you have everything", 1)
 doc.add_heading("Electronics", 2)
-checkbox_list(["Heltec WiFi LoRa 32 V4 with GPS (GPS module and the short battery lead it comes with; its coiled "
-               "and flat antennas aren't used here). "
+checkbox_list(["Heltec WiFi LoRa 32 V4 with GPS (GPS module and the short battery lead it comes with; its flat "
+               "antenna is for Bluetooth; the coiled one isn't used). "
                "Leave its loose pin strips in the bag: wires solder straight into its holes",
                "1 915 MHz antenna (7.7 in, black, with a fold-over hinge and an SMA plug) and 1 of its 6 in "
                "pigtails (tiny gold u.FL plug on one end, gold threaded SMA socket with a nut and washers on the other)",
@@ -596,10 +596,16 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
         "the right wall (near the top, between where the Heltec's top end goes and the corner). Inside: the toothed "
         "washer goes on first, behind the wall. Outside: the flat washer, then the nut. Snug it with an 8 mm (5/16 "
         "in) wrench while you hold the socket still. A thin ring of silicone round it outside keeps the rain out."),
+       ("Flat Bluetooth antenna: ", "stick it on the inside of the right wall before the Heltec goes in. Stand it up and "
+        "down, its bottom end 15 mm up from the outside bottom of the box, about halfway between the back and the lid (picture "
+        "below). Use its own sticky back if it has one, or a little hot glue. Leave its wire free for now."),
        "Heltec: first click the pigtail's tiny plug onto its LoRa socket (underneath when it's in the box, at the "
        "end away from the USB-C): you can't reach it once the board is screwed down. Then the Heltec on its four "
        "posts, the side with the CE and FCC marks and the battery and GPS plugs facing you (the lid), USB-C end "
        "down against the charging hole, with M2 x 6 screws (or a dab of hot glue if the holes don't line up).",
+       ("Plug in the flat antenna: ", "click its tiny plug onto the small gold socket in the middle of the Heltec, by the "
+        "CE and FCC marks (the side facing you). Press straight down until it clicks. Keep the other wires off the "
+        "antenna."),
        "Perfboard: screw it onto its four posts with M2 x 6 screws, pots facing you.",
        "18650 holder: double-sided tape or hot glue on the back wall, left side.",
        "Tilt sensor (wired in job 7): slide the GY-521 down into the slot on the left wall, its row of holes toward "
@@ -619,20 +625,20 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
         "the tan patch."),
        ("Antenna: ", "screw it onto the socket on the right wall, finger tight. Fold its hinge so it stands "
         "straight DOWN along the box's side (or straight up): never pointing sideways."),
-       ("Coiled and flat antennas: ", "leave them off. The 915 MHz antenna replaces the coil, and the flat one is "
-        "for Bluetooth, which the target box doesn't use."),
-       "A small dab of hot glue over the pigtail's tiny plug where it clicks onto the Heltec, so it can't pop "
-       "off. It peels off later if you need it out.",
+       ("Coiled antenna: ", "leave it off. The 915 MHz antenna replaces it."),
+       "A small dab of hot glue over each of the two tiny antenna plugs where they click onto the Heltec, so they can't "
+       "pop off. It peels off later if you need them out.",
        "Gasket on the rim, lid on, four M3 x 10 screws. Snug, not tight: the gasket only needs a light squeeze.",
        "TPU plug into the USB-C hole whenever it's not charging: push until its two little tabs click into the "
        "notches. Pull the tab to take it out."])
+picture(ROOT / "img" / "mock_target_bt.png", 5.2)
 tip("The box bolts by its ears to a printed bracket that zip-ties to the frame's right-hand upright, just below "
     "the bottom T, so the tilt sensor leans exactly as the frame does. Zero it once with the frame plumb. Details: "
     "SNAPR Target Frame Guide.")
 tip("Hot glue softens in a hot box in the sun. Use plenty, or a strip of double-sided foam tape under each "
     "antenna part, so nothing comes loose in summer.")
 tip("Put the target box where it can't be hit: low, behind the frame, and not behind steel (steel blocks the radio). "
-    "Both antennas stand straight up or down (the bench box's stands up), so they match. Plug the pods in with the "
+    "Both boxes' 915 MHz antennas stand straight up or down (the bench box's stands up), so they match. Plug the pods in with the "
     "button off.")
 doc.add_heading("Why it's done this way", 1).paragraph_format.page_break_before = True
 para("You don't need any of this to build it. It's here for the curious.")
@@ -640,6 +646,8 @@ steps([("Why mic 1 is on Heltec pin 6, not 46: ", "the Heltec uses 46 for its ra
        ("Why the antennas stand up or down: ", "two radio antennas hear each other best when they point the same "
         "way. The bench box lies flat and the target box hangs upright, so upright antennas are the one way both "
         "can match. The 915 MHz antennas also reach much further than the little coils: well past 1,000 yd."),
+       ("Why there's a Bluetooth antenna: ", "it's only for loading new firmware from your phone. Bluetooth is off the "
+        "rest of the time, so it can't bother the mics. It's on for 2 minutes after you switch the box on, or for 10 minutes when you ask for it in Range Book."),
        ("Why pin 45 is safe: ", "it is a start-up pin, but the chip's outputs can only pull it LOW, never high, so "
                                 "they can't upset how the Heltec starts up."),
        ("Why pins 8 to 11 are not grounded: ", "all four of the chip's comparators are used on this board (unlike "

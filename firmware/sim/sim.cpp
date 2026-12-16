@@ -277,18 +277,31 @@ int SX1262::transmit(const uint8_t *data, size_t len) {
 }
 
 // ---------------------------------------------------------------- Bluetooth
-static BLEServer theServer;
 static BLEAdvertising theAdv;
-static std::map<std::string, BLECharacteristic *> chars;
-static sim::Board *bleBoard = nullptr;
+static sim::Board *bleBoard = nullptr;   // the bench box
 
-void BLEDevice::init(const char *) { bleBoard = sim::cur; }
-BLEServer *BLEDevice::createServer() { return &theServer; }
+esp_reset_reason_t esp_reset_reason() { return sim::cur->bootedItself ? ESP_RST_SW : ESP_RST_POWERON; }
+void BLEAdvertising::setName(const char *name) { sim::cur->bleName = name; }
+bool BLEDevice::init(const char *name) {
+  sim::Board *b = sim::cur;
+  if (b->bleFails) return false;
+  if (b->bleName.empty()) b->bleName = name;     // like the real library: a second init() alone doesn't change it
+  if (b->name == "bench") bleBoard = b;
+  b->bleOn = true;
+  return true;
+}
+void BLEDevice::deinit(bool) {
+  sim::Board *b = sim::cur;
+  b->bleOn = b->phone = false;
+  for (auto &c : b->chars) delete c.second;
+  b->chars.clear();
+}
+BLEServer *BLEDevice::createServer() { return &sim::cur->ble; }
 BLEAdvertising *BLEDevice::getAdvertising() { return &theAdv; }
 void BLEDevice::startAdvertising() {}
 BLECharacteristic *BLEService::createCharacteristic(const char *uuid, uint32_t) {
   auto *c = new BLECharacteristic(uuid);
-  chars[uuid] = c;
+  sim::cur->chars[uuid] = c;
   return c;
 }
 void BLECharacteristic::notify() {
@@ -298,23 +311,65 @@ void BLECharacteristic::notify() {
 }
 
 namespace sim {
-void phoneConnect(bool on) {
-  if (!bleBoard || on == phoneConnected) return;
-  phoneConnected = on;
+void phoneConnect(Board *b, bool on) {
+  if (!b || !b->bleOn || on == b->phone) return;
+  b->phone = on;
+  if (b == bleBoard) phoneConnected = on;
   Board *save = cur;
-  cur = bleBoard;
-  if (theServer.cb) { if (on) theServer.cb->onConnect(&theServer); else theServer.cb->onDisconnect(&theServer); }
+  cur = b;
+  if (b->ble.cb) { if (on) b->ble.cb->onConnect(&b->ble); else b->ble.cb->onDisconnect(&b->ble); }
   cur = save;
 }
-void phoneWrite(const char *uuid, const std::string &text) {
-  auto it = chars.find(uuid);
-  if (it == chars.end() || !phoneConnected) return;
-  if (verbose) printf("%9.4f  phone | -> %s\n", nowNs / 1e9, text.c_str());
+void phoneWrite(Board *b, const char *uuid, const std::string &text) {
+  if (!b || !b->phone) return;
+  auto it = b->chars.find(uuid);
+  if (it == b->chars.end()) return;
+  if (verbose && text[0] != 'D') printf("%9.4f  phone | -> %s\n", nowNs / 1e9, text.c_str());
   it->second->value = text;
   Board *save = cur;
-  cur = bleBoard;
+  cur = b;
   if (it->second->cb) it->second->cb->onWrite(it->second);
   cur = save;
 }
+void phoneConnect(bool on) { phoneConnect(bleBoard, on); }
+void phoneWrite(const char *uuid, const std::string &text) { phoneWrite(bleBoard, uuid, text); }
 std::vector<Board *> &boardsRef() { return boards; }
+std::string fakeMd5(const std::string &data) {
+  char h[40];
+  size_t a = std::hash<std::string>()(data), b = std::hash<std::string>()(data + "x");
+  snprintf(h, sizeof h, "%016zx%016zx", a, b);
+  return h;
+}
 }  // namespace sim
+
+// ---------------------------------------------------------------- firmware updates
+UpdateClass Update;
+EspClass ESP;
+bool UpdateClass::begin(size_t size, int) {
+  sim::Board *b = sim::cur;
+  if (b->slotSize) { b->slotErr = "already running"; return false; }
+  if (size > 1310720) { b->slotErr = "Not Enough Space"; return false; }
+  b->slotSize = size;
+  b->slot.clear();
+  return true;
+}
+void UpdateClass::setMD5(const char *md5) { sim::cur->slotMd5 = md5; }
+size_t UpdateClass::write(uint8_t *d, size_t n) { sim::cur->slot.append((const char *)d, n); return n; }
+bool UpdateClass::end() {
+  sim::Board *b = sim::cur;
+  bool ok = b->slot.size() == b->slotSize && sim::fakeMd5(b->slot) == b->slotMd5;
+  b->slotSize = 0;
+  if (!ok) b->slotErr = "MD5 Check Failed";
+  else b->bootNew = true;
+  return ok;
+}
+void UpdateClass::abort() { sim::cur->slotSize = 0; sim::cur->slotErr = "Aborted"; }
+const char *UpdateClass::errorString() { return sim::cur->slotErr.c_str(); }
+void EspClass::restart() { sim::cur->restarted = true; for (;;) sim::sleepUntil(INT64_MAX); }   // the run goes on without it
+const esp_partition_t *esp_ota_get_running_partition() { return nullptr; }
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *, esp_ota_img_states_t *st) {
+  *st = sim::cur->pendingVerify ? ESP_OTA_IMG_PENDING_VERIFY : ESP_OTA_IMG_VALID;
+  return ESP_OK;
+}
+esp_err_t esp_ota_mark_app_valid_cancel_rollback() { sim::cur->pendingVerify = false; return ESP_OK; }
+esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot() { sim::cur->wentBack = true; ESP.restart(); return ESP_OK; }

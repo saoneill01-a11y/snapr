@@ -15,12 +15,19 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <esp_bt.h>
 #include "config.h"
 #include "capture.h"
 #include "solver.h"
 #include "tilt.h"
 #include "gps.h"
 #include "radio.h"
+#include "ota.h"
+
+static const char *FW = "0.5.1";
+static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
 MicPos micPos;
@@ -61,9 +68,62 @@ void saveSettings() {
   prefs.end();
 }
 
+// ---------------------------------------------------------------- Bluetooth, only for firmware updates (Dec 15)
+// OFF in normal use (one less radio near the mics). It's on for BT_POWERON_MS after the box is switched on, and for
+// BT_WINDOW_MS when Range Book asks through the bench box and LoRa (config command 4); longer while a phone is connected.
+#define BT_NAME  "SNAPR target %u"      // with the pair number. Not "RB SNAPR...": Range Book lists those as bench boxes
+#define SVC_UUID "bac90010-31a3-4253-8e7f-46e05b0e1f96"
+#define OTA_UUID "bac90007-31a3-4253-8e7f-46e05b0e1f96"
+static bool btOn = false;
+static uint32_t btOffAt = 0, btWindow = BT_WINDOW_MS;
+static volatile bool btConnected = false, btAdvertise = false;
+
+class ServerCB : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override { btConnected = true; Serial.println("Bluetooth: phone connected"); }
+  void onDisconnect(BLEServer *) override { btConnected = false; btAdvertise = true; otaLinkLost(); Serial.println("Bluetooth: phone left"); }
+};
+
+static void btStartUp(uint32_t forMs) {
+  btWindow = forMs;
+  btOffAt = millis() + btWindow;
+  if (btOn) return;
+  char name[24];
+  snprintf(name, sizeof name, BT_NAME, settings.pairId);
+  if (!BLEDevice::init(name)) { Serial.println("Bluetooth didn't start"); return; }
+  BLEDevice::setMTU(185);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);   // +9 dBm, like the bench box
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
+  static ServerCB cb;
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(&cb);
+  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 10);
+  otaAttach(svc, OTA_UUID);
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(SVC_UUID);
+  adv->setScanResponse(true);
+  adv->setName(name);                // the library would keep the first name it was given
+  BLEDevice::startAdvertising();
+  btConnected = false;
+  btAdvertise = false;
+  btOn = true;
+  Serial.printf("Bluetooth on for %lu min (firmware update)\n", (unsigned long)(btWindow / 60000));
+}
+
+static void btShutDown() {
+  if (!btOn) return;
+  otaDetach();
+  BLEDevice::deinit(false);          // false: it can be switched on again later
+  btOn = false;
+  btConnected = false;
+  btAdvertise = false;
+  Serial.println("Bluetooth off");
+}
+
 // ---------------------------------------------------------------- state
 static uint16_t seq = 0;
 static uint16_t shots = 0;
+static bool radioUp = false;
 static uint8_t micMissRun[4] = {0, 0, 0, 0};
 static uint8_t micDead = 0;
 static uint32_t lastStatusMs = 0;
@@ -244,7 +304,7 @@ static void sendStatus() {
   s.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
   s.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
   s.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
-  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0) | (micPos.on ? 8 : 0);
+  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0) | (micPos.on ? 8 : 0) | (btOn ? 16 : 0);
   s.sats = g.sats;
   s.micDead = micDead;
   s.micRestLow = captureRestBad();
@@ -255,6 +315,9 @@ static void sendStatus() {
   s.shots = shots;
   s.uptimeS = millis() / 1000;
   s.chipTempC = (int8_t)tl.tempC;
+  unsigned v[3] = {0, 0, 0};
+  sscanf(FW, "%u.%u.%u", &v[0], &v[1], &v[2]);
+  for (int i = 0; i < 3; i++) s.fw[i] = (uint8_t)v[i];
   radioSend(&s, sizeof s);   // no resend: another comes later
   posDueMs = millis() + 300; // then the position (the bench is busy with Bluetooth for a moment)
 }
@@ -280,7 +343,26 @@ static void sendPos() {
 static void handlePacket(const uint8_t *buf, int len) {
   if (len < (int)sizeof(PktHeader)) return;
   const PktHeader *h = (const PktHeader *)buf;
-  if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != settings.pairId) return;
+  if (h->magic != PKT_MAGIC || h->version != PKT_VERSION) return;
+  static uint16_t oldPair = 0;         // the number before the last change (0 = none)
+  if (h->type == 'N' && len >= (int)sizeof(PktPair)) {
+    const uint16_t want = ((const PktPair *)buf)->newPair;
+    const bool repeat = oldPair && h->pairId == oldPair && want == settings.pairId;   // our ack got lost: say it again
+    if (!want || (h->pairId != settings.pairId && !repeat)) return;
+    PktAck a;
+    header(a.h, 'A', h->seq);
+    a.h.pairId = h->pairId;            // the bench box is still on the old number
+    if (!repeat && want != settings.pairId) {
+      oldPair = settings.pairId;
+      settings.pairId = want;
+      saveSettings();
+      Serial.printf("pair number is now %u (was %u)\n", want, oldPair);
+    }
+    radioSend(&a, sizeof a);
+    statusSoonMs = (millis() + 1500) | 1;
+    return;
+  }
+  if (h->pairId != settings.pairId) return;
   if (h->type == 'A') {
     for (auto &p : pending) if (p.used && p.seq == h->seq) p.used = false;
   } else if (h->type == 'C' && len >= (int)sizeof(PktConfig)) {
@@ -298,6 +380,8 @@ static void handlePacket(const uint8_t *buf, int len) {
     header(a.h, 'A', h->seq);
     radioSend(&a, sizeof a);
     Serial.println("config received from the bench");
+    if (c->command == 4) btStartUp(BT_WINDOW_MS);  // after the ack: starting Bluetooth takes a moment
+    if (c->command == 5) btShutDown();
     sendStatus();
   } else if (h->type == 'M' && len >= (int)sizeof(PktMics)) {
     const PktMics *m = (const PktMics *)buf;
@@ -317,6 +401,7 @@ static void handlePacket(const uint8_t *buf, int len) {
 static void showSettings() {
   Tilt tl = tiltNow();
   GpsTime g = gpsTime();
+  Serial.printf("firmware %s | Bluetooth %s\n", FW, btOn ? "on" : "off");
   Serial.printf("pair %u | crack %s | frame %.1f x %.1f mm | temp %.1f C | speed %.0f fps | descent %.2f deg | limit %.0f ft\n",
                 settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
                 settings.descentDeg, settings.limitFt);
@@ -367,6 +452,7 @@ static void command(String s) {
   if (s == "help") {
     Serial.println("show | frame W H (mm, mic center to center) | temp C | speed FPS (at the target) | descent DEG");
     Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | test X Y (inches) | status");
+    Serial.println("bt on | bt off (Bluetooth for a firmware update; goes off by itself after 10 min; on by itself for 2 min at power-on)");
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
     Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the center, x right, y up, from a photo) | mics off (back to the frame)");
   } else if (s == "show") showSettings();
@@ -387,6 +473,8 @@ static void command(String s) {
   else if (sscanf(s.c_str(), "limit %f", &a) == 1) { settings.limitFt = a; saveSettings(); showSettings(); }
   else if (sscanf(s.c_str(), "pair %f", &a) == 1) { settings.pairId = (uint16_t)a; saveSettings(); showSettings(); }
   else if (s == "crack up" || s == "crack down") { setCrackDown(s == "crack down", true); showSettings(); }
+  else if (s == "bt on") btStartUp(BT_WINDOW_MS);
+  else if (s == "bt off") btShutDown();
   else if (s == "zero") Serial.println(tiltZero() ? "tilt zeroed: this is plumb" : "no tilt sensor");
   else if (sscanf(s.c_str(), "test %f %f", &a, &b) == 2) selfTest(a, b);
   else if (s == "status") { sendStatus(); Serial.println("status sent"); }
@@ -400,12 +488,14 @@ void setup() {
   Serial.begin(115200);
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);
-  Serial.println("\nSNAPR target unit");
+  Serial.printf("\nSNAPR target unit %s\n", FW);
+  otaBegin("target", FW, FW_MARK);
   loadSettings();
   randomSeed(esp_random());
   if (!tiltBegin()) Serial.println("tilt sensor not found: hits will assume the frame is plumb");
   gpsBegin();
-  if (!radioBegin()) Serial.println("radio not working: hits only on USB");
+  radioUp = radioBegin();
+  if (!radioUp) Serial.println("radio not working: hits only on USB");
   if (!captureBegin()) Serial.println("CAPTURE FAILED: no mics");
   radioSentHook = captureRadioSent;
   prefs.begin("snapr", true);
@@ -413,11 +503,27 @@ void setup() {
   prefs.end();
   setCrackDown(down, false);
   showSettings();
+  // just switched on: Bluetooth for 2 min, so it can be updated without the bench box. Not after a restart by itself (an
+  // update, a crash, a weak battery): that could be in the middle of shooting.
+  if (esp_reset_reason() == ESP_RST_POWERON) btStartUp(BT_POWERON_MS);
   Serial.println("listening (type help)");
   sendStatus();
 }
 
 void loop() {
+  otaKeepOrGoBack(radioUp);  // Bluetooth is asked for by radio, so a new program whose radio fails couldn't be updated again
+  otaLoop();
+  if (otaBusy()) {           // nothing else while an update comes in: mic events are thrown away, nothing is sent
+    if (captureEventReady()) { ShotTimes st; captureTake(st); captureRearm(); }
+    gpsPoll();
+    delay(1);
+    return;
+  }
+  if (btOn) {
+    if (btConnected) btOffAt = millis() + btWindow;
+    if (btAdvertise) { btAdvertise = false; delay(200); BLEDevice::startAdvertising(); }
+    if ((int32_t)(millis() - btOffAt) >= 0) { btShutDown(); statusSoonMs = millis() | 1; }
+  }
   if (captureEventReady()) {
     ShotTimes st;
     captureTake(st);

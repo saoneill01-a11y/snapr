@@ -23,14 +23,17 @@
 #include "capture.h"
 #include "gps.h"
 #include "radio.h"
+#include "ota.h"
 
-static const char *FW = "0.4.0";
-static const char *DEVICE_NAME = "RB SNAPR";
+static const char *FW = "0.5.1";
+static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
+static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
 #define HIT_UUID    "bac90002-31a3-4253-8e7f-46e05b0e1f96"
 #define STATUS_UUID "bac90003-31a3-4253-8e7f-46e05b0e1f96"
 #define CMD_UUID    "bac90004-31a3-4253-8e7f-46e05b0e1f96"
 #define SHOT_UUID   "bac90005-31a3-4253-8e7f-46e05b0e1f96"
+#define OTA_UUID    "bac90007-31a3-4253-8e7f-46e05b0e1f96"   // firmware update (ota.h)
 
 static Preferences prefs;
 static uint16_t pairId = 1;
@@ -39,10 +42,11 @@ static char bootId[9];
 // ---------------------------------------------------------------- Bluetooth
 static BLECharacteristic *chHit, *chStatus, *chCmd, *chShot;
 static volatile bool connected = false, needAdvertise = false;
+static bool bleUp = false;
 
 class ServerCB : public BLEServerCallbacks {
   void onConnect(BLEServer *) override { connected = true; Serial.println("Bluetooth: phone connected"); }
-  void onDisconnect(BLEServer *) override { connected = false; needAdvertise = true; Serial.println("Bluetooth: phone left"); }
+  void onDisconnect(BLEServer *) override { connected = false; needAdvertise = true; otaLinkLost(); Serial.println("Bluetooth: phone left"); }
 };
 
 static const int QN = 8;
@@ -242,6 +246,22 @@ static Dist distance() {
 }
 static float tgtRssi = 0;
 
+// ---------------------------------------------------------------- pair number
+static void bleName(char *out, size_t n) { snprintf(out, n, DEVICE_NAME, pairId); }
+static void setPair(uint16_t n) {
+  pairId = n;
+  prefs.begin("snapr", false);
+  prefs.putUShort("pair", pairId);
+  prefs.end();
+  tgtAtMs = 0;                       // what we know is about the other target
+  tgtMinN = 0;
+  char name[20];
+  bleName(name, sizeof name);
+  BLEDevice::getAdvertising()->setName(name);   // used the next time it advertises
+  if (!connected) { BLEDevice::stopAdvertising(); needAdvertise = true; }
+  Serial.printf("pair number is now %u\n", pairId);
+}
+
 // ---------------------------------------------------------------- settings to the target (resent until acked)
 static PktConfig cfgOut;
 static uint8_t cfgBuf[48];     // the packet being resent until acked: a config ('C') or mic positions ('M')
@@ -286,7 +306,7 @@ static void cfgResend() {
 // ---------------------------------------------------------------- status
 static void pushStatus() {
   GpsTime g = gpsTime();
-  char j[560];
+  char j[640];
   int k = snprintf(j, sizeof j,
                    "{\"bat\":%u,\"gps\":%d,\"sat\":%u,\"pair\":%u,\"shots\":%lu,\"hits\":%lu,\"low\":%d,\"fw\":\"%s\","
                    "\"b\":\"%s\",\"crack\":\"%s\"",
@@ -296,11 +316,14 @@ static void pushStatus() {
     k += snprintf(j + k, sizeof j - k,
                   ",\"t\":{\"age\":%lu,\"rssi\":%.0f,\"bat\":%u,\"ln\":%.2f,\"rl\":%.2f,\"sw\":%.1f,\"tilt\":%u,"
                   "\"gps\":%d,\"sat\":%u,\"dead\":%u,\"low\":%u,\"w\":%u,\"h\":%u,\"temp\":%.1f,\"spd\":%u,"
-                  "\"shots\":%u,\"up\":%lu,\"mics\":%d}",
+                  "\"shots\":%u,\"up\":%lu,\"mics\":%d",
                   (unsigned long)((millis() - tgtAtMs) / 1000), tgtRssi, tgt.batteryMv, tgt.leanCdeg / 100.0f,
                   tgt.rollCdeg / 100.0f, tgt.swayTenthDeg / 10.0f, tgt.flags & 3, (tgt.flags & 4) ? 1 : 0, tgt.sats,
                   tgt.micDead, tgt.micRestLow, tgt.frameWMm, tgt.frameHMm, tgt.tempTenthC / 10.0f, tgt.speedFps,
                   tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0);
+    if (tgt.fw[0] | tgt.fw[1] | tgt.fw[2])
+      k += snprintf(j + k, sizeof j - k, ",\"fw\":\"%u.%u.%u\",\"bt\":%d", tgt.fw[0], tgt.fw[1], tgt.fw[2], (tgt.flags & 16) ? 1 : 0);
+    k += snprintf(j + k, sizeof j - k, "}");
   }
   {
     Dist d = distance();
@@ -320,8 +343,9 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   const PktHeader *h = (const PktHeader *)buf;
   if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != pairId) return;
   if (h->type == 'H' && len >= (int)sizeof(PktHit)) handleHit(*(const PktHit *)buf, rxMs);
-  else if (h->type == 'S' && len >= (int)sizeof(PktStatus)) {
-    memcpy(&tgt, buf, sizeof tgt);
+  else if (h->type == 'S' && len >= PKT_STATUS_OLD) {
+    memset(&tgt, 0, sizeof tgt);
+    memcpy(&tgt, buf, len < (int)sizeof tgt ? len : sizeof tgt);
     tgtAtMs = millis();
     tgtRssi = radioLastRssi();
     Serial.printf("target status: battery %u mV, lean %.2f, roll %.2f, %u shots, signal %.0f dBm\n", tgt.batteryMv,
@@ -332,7 +356,10 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   } else if (h->type == 'A' && cfgPending && h->seq == cfgSeq) {
     cfgPending = false;
     Serial.println("target took the settings");
+    const bool newPair = ((PktHeader *)cfgBuf)->type == 'N';
+    if (newPair) setPair(((PktPair *)cfgBuf)->newPair);
     notifyText(chStatus, "{\"cfg\":\"ok\"}");
+    if (newPair) pushStatus();
   }
 }
 
@@ -358,7 +385,8 @@ static void handleCommand(char *s) {
   const char *rest = s + strlen(word);
   if (!strcmp(word, "HELP")) {
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
-    Serial.println("ZERO (frame is plumb now) | PAIR n | STATUS | GPS | SYNC n | TEST");
+    Serial.println("ZERO (frame is plumb now) | PAIR n (target and this box) | PAIR n BENCH (this box only) | STATUS | GPS | SYNC n | TEST");
+    Serial.println("TARGET BT ON | TARGET BT OFF (the target box's Bluetooth, for a firmware update; off by itself after 10 min)");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
     Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the center, x right, y up; from a photo) | MICS OFF (back to w x h)");
   } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO")) {
@@ -411,17 +439,29 @@ static void handleCommand(char *s) {
     Serial.printf("crack %s here; sent to the target\n", down ? "DOWN" : "UP");
     if (captureRestBad()) Serial.printf("warning: the bench mic's level is too close to rest: turn its pot %s a little\n", down ? "down" : "up");
     pushStatus();
+  } else if (!strcmp(word, "TARGET")) {
+    char what[8] = "", on[8] = "";
+    sscanf(rest, " %7s %7s", what, on);
+    for (char *p = what; *p; p++) *p = toupper(*p);
+    for (char *p = on; *p; p++) *p = toupper(*p);
+    if (strcmp(what, "BT") || (strcmp(on, "ON") && strcmp(on, "OFF"))) { Serial.println("TARGET BT ON or TARGET BT OFF"); return; }
+    cfgBlank(cfgOut);
+    cfgOut.command = !strcmp(on, "ON") ? 4 : 5;
+    cfgSend();
+    Serial.printf("target asked to switch its Bluetooth %s\n", cfgOut.command == 4 ? "on" : "off");
   } else if (!strcmp(word, "PAIR")) {
-    int n = atoi(rest);
-    if (n > 0 && n < 65536) {
-      pairId = n;
-      prefs.begin("snapr", false);
-      prefs.putUShort("pair", pairId);
-      prefs.end();
-      tgtAtMs = 0;
-      tgtMinN = 0;
-    }
-    pushStatus();
+    int n = 0;
+    char only[8] = "";
+    sscanf(rest, " %d %7s", &n, only);
+    for (char *p = only; *p; p++) *p = toupper(*p);
+    if (n < 1 || n > 65535 || (only[0] && strcmp(only, "BENCH"))) { Serial.println("PAIR n (1-65535), or PAIR n BENCH for this box only"); return; }
+    if (n == pairId) { pushStatus(); return; }
+    if (only[0]) { cfgPending = false; setPair(n); pushStatus(); return; }
+    PktPair m;                       // the target first; this box follows when the target says it has it
+    memset(&m, 0, sizeof m);
+    m.newPair = n;
+    cfgSendPkt(&m.h, sizeof m, 'N');
+    Serial.printf("target asked to take pair number %d\n", n);
   } else if (!strcmp(word, "GPS")) {
     GpsTime g = gpsTime();
     GpsDiag gd = gpsDiag();
@@ -477,7 +517,10 @@ void setup() {
   if (!captureBegin()) Serial.println("CAPTURE FAILED: no bench mic");
   captureSetDown(down);
 
-  BLEDevice::init(DEVICE_NAME);
+  otaBegin("bench", FW, FW_MARK);
+  char name[20];
+  bleName(name, sizeof name);
+  bleUp = BLEDevice::init(name);
   BLEDevice::setMTU(185);
   // Bluetooth at +9 dBm (the S3 starts at +3), like BLIPR: Dec 11 the phone 6 in away showed a weak signal at times
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);
@@ -485,7 +528,7 @@ void setup() {
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_SCAN, ESP_PWR_LVL_P9);
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCB());
-  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 20);
+  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 25);
   chHit = svc->createCharacteristic(HIT_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
   chStatus = svc->createCharacteristic(STATUS_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
   chCmd = svc->createCharacteristic(CMD_UUID, BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
@@ -498,6 +541,7 @@ void setup() {
   chCmd->setCallbacks(new CmdCB());
   chHit->setValue("{}");
   chShot->setValue("{}");
+  otaAttach(svc, OTA_UUID);
   svc->start();
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(SVC_UUID);
@@ -512,6 +556,14 @@ void setup() {
 }
 
 void loop() {
+  otaKeepOrGoBack(bleUp);   // a new program that can't start Bluetooth couldn't be updated again: go back to the old one
+  otaLoop();
+  if (otaBusy()) {          // nothing else while an update comes in: bangs are thrown away, the target's packets wait
+    if (captureEventReady()) { ShotTimes st; captureTake(st); captureRearm(); }
+    gpsPoll();
+    delay(1);
+    return;
+  }
   // after each shot, ignore the mic for SHOT_LOCKOUT_MS without stopping the loop: a hit often lands in that time
   // and must be acked at once (the shot simulator found a blocking delay here made the acks collide)
   static bool locked = false;

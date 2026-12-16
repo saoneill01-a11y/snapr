@@ -1,7 +1,7 @@
 # SNAPR bench box Bluetooth API (version 0.1, drafted Dec 8, 2026, not yet run on hardware)
 
 Same style as BLIPR's (`rangebook-blipr/firmware/PROTOCOL.md`): one BLE service, UTF-8 JSON / text, MTU 185.
-Device name **RB SNAPR**; find it by the service UUID. Positions are **always mm** on the wire, times in us.
+Device name **RB SNAPR n**, n = the pair number (fw 0.5.1; plain "RB SNAPR" before); find it by the service UUID. Positions are **always mm** on the wire, times in us.
 Status is longer than one notification: if a notification doesn't parse, read the characteristic (as for BLIPR).
 The radio link between the bench box and the target box is in `../SnaprTarget/PROTOCOL.md`.
 
@@ -12,6 +12,7 @@ The radio link between the bench box and the target box is in `../SnaprTarget/PR
 | Status | `bac90003-31a3-4253-8e7f-46e05b0e1f96` | read, notify (every 2 s, and when the target reports) | bench + target health |
 | Command | `bac90004-31a3-4253-8e7f-46e05b0e1f96` | write, write without response | a text command |
 | Shot | `bac90005-31a3-4253-8e7f-46e05b0e1f96` | read, notify | the bench mic heard a shot go off |
+| Update | `bac90007-31a3-4253-8e7f-46e05b0e1f96` | read, write, write without response | firmware update (fw 0.5.0, below) |
 
 ## Hit
 ```json
@@ -41,13 +42,13 @@ comparator pulse (us). Every loud bang counts, including a neighbor's shot: Rang
 ```json
 {"bat":3950,"gps":1,"sat":9,"pair":1,"shots":12,"hits":12,"low":0,"fw":"0.3.0","b":"1a2b3c4d","crack":"up",
  "t":{"age":4,"rssi":-92,"bat":3880,"ln":0.40,"rl":-0.12,"sw":0.2,"tilt":3,"gps":1,"sat":8,"dead":0,"low":0,
-      "w":914,"h":914,"temp":15.0,"spd":2600,"shots":12,"up":1800,"mics":0},
+      "w":914,"h":914,"temp":15.0,"spd":2600,"shots":12,"up":1800,"mics":0,"fw":"0.5.0","bt":0},
  "gd":{"n":8,"bm":9,"tm":8,"m":321.9,"pm":2.4,"dz":1.8,"age":12}}
 ```
 Bench: `bat` mV, `gps` fix, `sat` satellites, `pair` id, `low` 1 = bench mic level too close to rest (turn its pot
 up; with crack DOWN, down), `crack` "up" or "down" (see `CRACK`). `t` the target's last report (every 30 s for its first 5 min, then every 2 min; missing until one arrives): `age` s since, `rssi` signal (dBm),
 `tilt` bit 0 sensor found, bit 1 zeroed; `dead` mics (bits) that missed the last 3 shots; `low` mics whose level is
-too close to rest; `w`/`h` frame (mm), `temp` C, `spd` bullet speed at the target (fps), `up` target uptime (s).
+too close to rest; `w`/`h` frame (mm), `temp` C, `spd` bullet speed at the target (fps), `up` target uptime (s), `fw` the target's firmware and `bt` 1 = its Bluetooth is on (both missing if the target is older than 0.5.0).
 `gd` GPS distance to the target (fw 0.4.0, Dec 13): `n` minutes both boxes averaged (0 = no distance yet; then only
 `bm`/`tm`, the minutes each box has), `m` horizontal distance bench box to target box (meters), `pm` +/- (meters: two
 standard errors of the minute-by-minute distances plus 1 m for what the two GPSes don't share; at least 8 m until 3
@@ -61,9 +62,36 @@ Best after ~10 minutes with both boxes still. After a `SET`/`ZERO`, Status also 
 | `ZERO` | the frame is plumb now: the target stores its tilt zero |
 | `MICS x1 y1 x2 y2 x3 y3 x4 y4` / `MICS OFF` | mic positions measured from a photo (fw 0.3.0, Dec 11; Range Book's marker caps): mm from the frame center, x right, y up as seen from the bench, mic 1 to 4 (1 top left, 2 top right, 3 bottom left, 4 bottom right). Sent to the target by radio (packet 'M', answered by `{"cfg":...}`) and kept in its flash; the target then solves with these instead of the `w` x `h` rectangle (`w`/`h` are kept but not used). `MICS OFF` goes back to the rectangle. The target's status says which: `"mics":1` = from a photo |
 | `CRACK UP` / `CRACK DOWN` | which way the mics' signal jumps on a crack (fw 0.2.0, Dec 10). Sets this box and sends it to the target (config command 2/3, answered by `{"cfg":...}`); both keep it in flash. UP (default): every pot set a little ABOVE its mic's rest level. DOWN: a little BELOW. Same wiring either way |
-| `PAIR 3` | pair id (the target's must match: `pair 3` on its USB) |
+| `TARGET BT ON` / `TARGET BT OFF` | the target box's Bluetooth, for a firmware update (fw 0.5.0): config command 4/5 by radio, answered by `{"cfg":...}`; then the target's status says `"bt":1`. It goes off by itself after 10 min without a phone |
+| `PAIR 3` | new pair number, 1-65535, for BOTH boxes (fw 0.5.1 on both): asks the target by radio (packet 'N') and changes its own only when the target has answered. `{"cfg":"ok"}` = both changed, `"no answer"` = this box kept its number (send it again). Both Bluetooth names follow |
+| `PAIR 3 BENCH` | only this box: for a target that already has the number, or a replacement box |
 | `STATUS` | send status now |
 | `GPS` (USB) | fix, satellites, data and PPS counts, this box's position and HDOP, minutes averaged, the distance to the target and the target's minutes |
 | `SYNC 10` | resend kept hits newer than #10 (last 100 kept) |
 | `TEST` | a made-up hit |
 The same commands work on USB serial (115200), plus `HELP`.
+
+## Firmware update (both boxes, fw 0.5.0, Dec 15)
+Same steps as BLIPR's. The bench box has the Update characteristic in its normal service. The **target box** has Bluetooth
+only for updates, normally off. It's on for 2 min after the box is switched on (fw 0.5.1; not after a restart by itself), or 10 min
+after the bench box gets `TARGET BT ON`. Then connect to **SNAPR target n** (n = the pair number; "SNAPR target box" in 0.5.0), service
+`bac90010-31a3-4253-8e7f-46e05b0e1f96`, with the same Update characteristic and nothing else. Code: `ota.cpp/.h`,
+identical in both programs.
+
+Every write starts with one letter:
+- `B<size> <md5>`: start; `<size>` bytes, MD5 as 32 hex digits. Answer `"ready"`.
+- `D` + 4-byte offset (little-endian) + up to 176 bytes of the app image: one piece. If the offset isn't the next one
+  expected it is ignored and the value says `"resend"`: go back to the value's `got`.
+- `E`: all sent. The value says `"checking"` while the box checks the file, then `"done"`; it restarts 2.5 s later.
+- `A`: abort.
+
+Read the value any time (no notifications): `{"ota":"idle|ready|rx|resend|checking|done|error","got":N,"size":N,"box":"bench|target","fw":"0.5.0","why":"..."}`.
+
+- The file goes into the spare program slot; the running program and the saved settings aren't touched. Too big, wrong MD5,
+  incomplete, link dropped or 20 s of silence: dropped, and the old program runs on.
+- Refused: a file for another chip (BLIPR's, at the first piece) or without this box's mark (`SNAPR-FW:bench:` /
+  `SNAPR-FW:target:` inside the program; checked at `E`).
+- While an update comes in the box does nothing else: no shots, no hits, no status, no radio.
+- After the restart the new program is kept once it has run 15 s and can be updated again (bench: Bluetooth started;
+  target: its radio started). If not, or if it crashes or loses power before that, the box goes back to the old one.
+- `python3 firmware/ship.py` builds both and puts them, with `firmware.json`, in Range Book's `public/snapr/`.

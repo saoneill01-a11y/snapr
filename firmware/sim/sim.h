@@ -25,6 +25,16 @@ struct Board {
   int64_t txUntilNs = 0;                 // transmitting until then (deaf meanwhile)
   std::vector<std::pair<int64_t, std::string>> log;   // what it printed on USB
   uint32_t battMv = 3950;
+  // Bluetooth
+  bool bleOn = false, bleFails = false, phone = false;   // switched on; its start fails; a phone is connected
+  std::string bleName;                   // what a phone sees in its list
+  BLEServer ble;
+  std::map<std::string, BLECharacteristic *> chars;
+  // firmware update
+  size_t slotSize = 0;                   // an update is open, this many bytes
+  std::string slot, slotMd5, slotErr;    // what has been written to the spare slot
+  bool bootedItself = false;             // started by a restart, not by its power button
+  bool bootNew = false, restarted = false, pendingVerify = false, wentBack = false;
   // scheduling
   int64_t wakeNs = 0;
   bool started = false, go = false;
@@ -57,8 +67,11 @@ double loraAirtimeNs(const ConfigLoRa_t &c, size_t len);
 struct Note { int64_t ns; std::string uuid, value; };
 extern std::vector<Note> phoneNotes;
 extern bool phoneConnected;
-void phoneConnect(bool on);
+void phoneConnect(bool on);                            // to the bench box
 void phoneWrite(const char *uuid, const std::string &text);
+void phoneConnect(Board *b, bool on);
+void phoneWrite(Board *b, const char *uuid, const std::string &text);
+std::string fakeMd5(const std::string &data);          // not MD5: 32 hex digits that change with the data
 
 double gauss(double sd);
 double uniform(double a, double b);

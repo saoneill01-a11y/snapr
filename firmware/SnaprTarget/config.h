@@ -42,6 +42,9 @@ static const uint32_t RADIO_BLIP_BEFORE_US = 600, RADIO_BLIP_AFTER_US = 500;
 static const uint32_t STATUS_SETUP_MS = 30000, STATUS_SETUP_FOR_MS = 300000;   // every 30 s for the first 5 min ...
 static const uint32_t STATUS_EVERY_MS = 120000;                                 // ... then every 2 min (Sean, Dec 15)
 
+static const uint32_t BT_WINDOW_MS = 600000;    // Bluetooth stays on this long when asked for (no phone connected)
+static const uint32_t BT_POWERON_MS = 120000;   // and this long after the box is switched on (Sean, Dec 15)
+
 // ---------------------------------------------------------------- settings (flash)
 struct Settings {
   uint16_t pairId = 1;          // shared with the bench box; packets with another id are ignored

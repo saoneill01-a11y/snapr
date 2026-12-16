@@ -14,6 +14,7 @@
 #include <vector>
 #include <map>
 #include <functional>
+#include <mutex>
 
 namespace sim { struct Board; }
 
@@ -196,6 +197,8 @@ class BLECharacteristic {
   void setValue(uint8_t *data, size_t len) { value.assign((const char *)data, len); }
   void setValue(const char *s) { value = s; }
   String getValue() { return String(value); }
+  uint8_t *getData() { return (uint8_t *)&value[0]; }
+  size_t getLength() { return value.size(); }
   void notify();
   void setCallbacks(BLECharacteristicCallbacks *c) { cb = c; }
   void addDescriptor(BLE2902 *) {}
@@ -214,12 +217,37 @@ class BLEServer {
   BLEServerCallbacks *cb = nullptr;
   BLEService svc;
 };
-class BLEAdvertising { public: void addServiceUUID(const char *) {} void setScanResponse(bool) {} };
+class BLEAdvertising { public: void addServiceUUID(const char *) {} void setScanResponse(bool) {} void setName(const char *name); };
 class BLEDevice {
  public:
-  static void init(const char *name);
+  static bool init(const char *name);
+  static void deinit(bool release = false);
   static void setMTU(int) {}
   static BLEServer *createServer();
   static BLEAdvertising *getAdvertising();
   static void startAdvertising();
+  static void stopAdvertising() {}
 };
+
+// ---------------------------------------------------------------- firmware updates
+#define U_FLASH 0
+class UpdateClass {                       // the spare program slot of whichever board is running
+ public:
+  bool begin(size_t size, int = U_FLASH);
+  void setMD5(const char *md5);
+  size_t write(uint8_t *d, size_t n);
+  bool end();
+  void abort();
+  const char *errorString();
+};
+extern UpdateClass Update;
+class EspClass { public: void restart(); };
+enum esp_reset_reason_t { ESP_RST_POWERON = 1, ESP_RST_SW = 3 };
+esp_reset_reason_t esp_reset_reason();
+extern EspClass ESP;
+typedef int esp_partition_t;
+enum esp_ota_img_states_t { ESP_OTA_IMG_VALID, ESP_OTA_IMG_PENDING_VERIFY };
+const esp_partition_t *esp_ota_get_running_partition();
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *, esp_ota_img_states_t *st);
+esp_err_t esp_ota_mark_app_valid_cancel_rollback();
+esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot();

@@ -45,6 +45,8 @@ struct Opts {
   double loss = 0;
   int startSec = 86400 - 60;     // UTC second of day at the start (default: crosses midnight mid-run)
   bool verbose = false;
+  bool restart = false;          // --ota-restart: the target restarted by itself: no Bluetooth
+  bool ota = false;              // --ota: firmware updates instead of shots (ota_test.cpp)
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
   double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
@@ -69,6 +71,8 @@ static void usage() {
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
          "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
          "  --busy MS      the target sends a status every MS ms during the shots, so some land as it sends\n"
+         "  --ota          try firmware updates on both boxes instead of shooting (good, broken off, wrong file ...)\n"
+         "  --ota-restart  the target restarted by itself: its Bluetooth must stay off\n"
          "  --dist MIN     run MIN more minutes after the shots (GPS averaging) and check the distance to the target\n"
          "  --gps-err C O  GPS error shared by both boxes / each box's own, meters (default 2 0.6)\n"
          "  -v             print everything both boards print, every packet and every Bluetooth message\n");
@@ -214,6 +218,8 @@ static bool num(const std::string &j, const char *key, double &out) {
   return true;
 }
 
+int otaTest(sim::Board &T, sim::Board &B, bool restart);   // ota_test.cpp
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
@@ -229,6 +235,8 @@ int main(int argc, char **argv) {
     else if (a == "--no-shared-pin") sim::noSharedPin = true;
     else if (a == "--no-tilt") sim::tiltFitted = false;
     else if (a == "--down") O.down = true;
+    else if (a == "--ota") O.ota = true;
+    else if (a == "--ota-restart") O.ota = O.restart = true;
     else if (a == "--mics") O.mics = true;
     else if (a == "--no-blip") sim::radioBlip = false;
     else if (a == "--busy") O.busyMs = next();
@@ -251,6 +259,7 @@ int main(int argc, char **argv) {
   }
   sim::addBoard(&T);
   sim::addBoard(&B);
+  if (O.ota) _Exit(otaTest(T, B, O.restart));
 
   // the shots: a group near the middle, plus some awkward ones
   int64_t t = 20 * S;
