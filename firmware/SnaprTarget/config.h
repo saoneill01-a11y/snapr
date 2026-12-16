@@ -35,7 +35,12 @@ static const uint32_t EVENT_WINDOW_US = 8000;   // after the first mic fires, wa
 static const uint32_t LOCKOUT_MS = 40;          // then ignore everything (ringing, echoes off the frame)
 static const float CRACK_MAX_PULSE_US = 400;    // a crack's comparator pulse is short; a blast's is long (TUNE)
 static const float RMS_MAX_US = 15;             // a 4-mic fit worse than this is flagged "bad fit" (TUNE)
-static const uint32_t STATUS_EVERY_MS = 30000;
+// The box's own radio: as it switches off at the end of a packet, mics 1 and 3 get one blip (measured on the board
+// Dec 15: starts 70-270 us before transmit() returns, over 270 us after it at the latest). Edges in this span around
+// that moment are thrown out, unless all 4 mics have one (a shot). See captureRadioSent().
+static const uint32_t RADIO_BLIP_BEFORE_US = 600, RADIO_BLIP_AFTER_US = 500;
+static const uint32_t STATUS_SETUP_MS = 30000, STATUS_SETUP_FOR_MS = 300000;   // every 30 s for the first 5 min ...
+static const uint32_t STATUS_EVERY_MS = 120000;                                 // ... then every 2 min (Sean, Dec 15)
 
 // ---------------------------------------------------------------- settings (flash)
 struct Settings {

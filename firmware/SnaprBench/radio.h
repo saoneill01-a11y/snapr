@@ -76,6 +76,7 @@ struct PktPos {
 #pragma pack(pop)
 
 bool radioBegin();
+extern void (*radioSentHook)();                       // called the moment a packet has gone out (nullptr = none)
 bool radioSend(const void *pkt, size_t len);          // transmit now, then back to listening
 int radioReceive(uint8_t *buf, size_t maxLen);        // a packet waiting? returns its length, else 0
 float radioLastRssi();

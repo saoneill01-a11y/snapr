@@ -12,7 +12,9 @@ make            # in firmware/sim
 
 Useful runs: `--range 50`, `--range 1000 --speed 1500`, `--loss 0.3` (radio drops 30 % of packets),
 `--jitter 1` (more timing scatter on the mics), `--shots 40`, `--no-tilt --lean 0`, `--no-shared-pin`
-(the S3 refuses a second capture channel on mic 3's pin: shows the open problem), `--seed N` (same seed, same run).
+(the S3 refuses a second capture channel on mic 3's pin: shows the open problem), `--seed N` (same seed, same run). `--busy 250 --shots 60`: the target's radio sends
+4 times a second, so shots land during sends and on the blip its radio puts on mics 1 and 3 as it switches off
+(`--no-blip` turns the blip off). A shot landing within ~1 ms of a blip can still be lost: that run may lose one.
 
 ## How it works
 - Each program is built inside its own C++ namespace (`target_*.cpp`, `bench_*.cpp` just `#include` the real files),

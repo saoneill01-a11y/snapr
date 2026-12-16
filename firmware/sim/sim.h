@@ -36,6 +36,8 @@ extern Board *cur;                       // the board whose code is running (or 
 extern std::mt19937_64 rng;
 extern bool verbose;
 extern bool noSharedPin;                 // refuse a second capture channel on a pin that has one (mic 3 copy)
+extern int blipPins[2];                  // the target's mic pins that get a blip as its radio switches off
+extern bool radioBlip, blipLow;          // blip on/off; its level (LOW for crack UP)
 extern double radioLoss;                 // chance each packet is lost on the way
 extern double leanDeg;                   // the frame's real lean now (the fake tilt sensor reads it)
 extern bool tiltFitted;

@@ -13,6 +13,7 @@ static SX1262 radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_L
 static volatile bool rxFlag = false;
 static bool up = false;
 static float lastRssi = 0;
+void (*radioSentHook)() = nullptr;
 
 #if defined(ESP32)
 IRAM_ATTR
@@ -54,6 +55,7 @@ bool radioBegin() {
 bool radioSend(const void *pkt, size_t len) {
   if (!up) return false;
   int st = radio.transmit((const uint8_t *)pkt, len);
+  if (radioSentHook) radioSentHook();
   rxFlag = false;
   radio.startReceive();
   if (st != RADIOLIB_ERR_NONE) Serial.printf("radio: send failed, code %d\n", st);

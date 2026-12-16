@@ -45,7 +45,7 @@ comparator pulse (us). Every loud bang counts, including a neighbor's shot: Rang
  "gd":{"n":8,"bm":9,"tm":8,"m":321.9,"pm":2.4,"dz":1.8,"age":12}}
 ```
 Bench: `bat` mV, `gps` fix, `sat` satellites, `pair` id, `low` 1 = bench mic level too close to rest (turn its pot
-up; with crack DOWN, down), `crack` "up" or "down" (see `CRACK`). `t` the target's last report (every 30 s; missing until one arrives): `age` s since, `rssi` signal (dBm),
+up; with crack DOWN, down), `crack` "up" or "down" (see `CRACK`). `t` the target's last report (every 30 s for its first 5 min, then every 2 min; missing until one arrives): `age` s since, `rssi` signal (dBm),
 `tilt` bit 0 sensor found, bit 1 zeroed; `dead` mics (bits) that missed the last 3 shots; `low` mics whose level is
 too close to rest; `w`/`h` frame (mm), `temp` C, `spd` bullet speed at the target (fps), `up` target uptime (s).
 `gd` GPS distance to the target (fw 0.4.0, Dec 13): `n` minutes both boxes averaged (0 = no distance yet; then only

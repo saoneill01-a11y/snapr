@@ -47,6 +47,7 @@ struct Opts {
   bool verbose = false;
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
+  double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
   double distMin = 0;            // --dist: keep running this many minutes after the shots and check the GPS distance
   double gpsCommonM = 2.0;       // GPS error both boxes share (same satellites, same air), meters, wanders over ~2 min
   double gpsOwnM = 0.6;          // each box's own GPS error (multipath, its antenna), meters, wanders over ~30 s
@@ -66,6 +67,8 @@ static void usage() {
          "  --no-tilt      no tilt sensor fitted\n"
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
+         "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
+         "  --busy MS      the target sends a status every MS ms during the shots, so some land as it sends\n"
          "  --dist MIN     run MIN more minutes after the shots (GPS averaging) and check the distance to the target\n"
          "  --gps-err C O  GPS error shared by both boxes / each box's own, meters (default 2 0.6)\n"
          "  -v             print everything both boards print, every packet and every Bluetooth message\n");
@@ -227,6 +230,8 @@ int main(int argc, char **argv) {
     else if (a == "--no-tilt") sim::tiltFitted = false;
     else if (a == "--down") O.down = true;
     else if (a == "--mics") O.mics = true;
+    else if (a == "--no-blip") sim::radioBlip = false;
+    else if (a == "--busy") O.busyMs = next();
     else if (a == "--dist") O.distMin = next();
     else if (a == "--gps-err") { O.gpsCommonM = next(); O.gpsOwnM = next(); }
     else if (a == "-v") O.verbose = true;
@@ -286,6 +291,9 @@ int main(int argc, char **argv) {
   sim::at(7 * S, &B, [] { sim::phoneWrite(CMD, "ZERO"); });                // frame is plumb now
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
+  sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
+  if (O.busyMs > 0) for (int64_t b = 19 * S; b < t; b += (int64_t)(O.busyMs * MS))
+    sim::at(b, &T, [] { tgt::Serial.simFeed("status\n"); });
   const int64_t syncAt = t + 7 * S;
   sim::at(t + 6 * S, &B, [] { sim::phoneWrite(CMD, "STATUS"); });
   sim::at(syncAt, &B, [] { sim::phoneWrite(CMD, "SYNC 0"); });

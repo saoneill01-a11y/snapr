@@ -12,12 +12,13 @@ struct Chan {
   volatile bool seen;      // start edge seen this event (falling for crack UP, rising for DOWN)
   volatile bool rose;      // and the end edge after it
   volatile uint32_t fall, rise;   // start and end edge (names from crack UP)
+  volatile int64_t at;     // esp_timer time of the start edge
 };
 
 // order: g0 mic1, g0 mic2, g0 mic3, g1 mic3 copy, g1 mic4, g1 PPS
 static Chan ch[6] = {
-  {0, 0, nullptr, false, false, 0, 0}, {1, 0, nullptr, false, false, 0, 0}, {2, 0, nullptr, false, false, 0, 0},
-  {2, 1, nullptr, false, false, 0, 0}, {3, 1, nullptr, false, false, 0, 0}, {-1, 1, nullptr, false, false, 0, 0},
+  {0, 0, nullptr, false, false, 0, 0, 0}, {1, 0, nullptr, false, false, 0, 0, 0}, {2, 0, nullptr, false, false, 0, 0, 0},
+  {2, 1, nullptr, false, false, 0, 0, 0}, {3, 1, nullptr, false, false, 0, 0, 0}, {-1, 1, nullptr, false, false, 0, 0, 0},
 };
 static mcpwm_cap_timer_handle_t timer[2] = {nullptr, nullptr};
 static uint32_t ticksPerUs = 80;
@@ -45,11 +46,14 @@ static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_even
   }
   if (!armed) return false;
   if (e->cap_edge == (crackDown ? MCPWM_CAP_EDGE_POS : MCPWM_CAP_EDGE_NEG)) {
-    if (!anySeen && esp_timer_get_time() < quietUntil) return false;
+    int64_t now = esp_timer_get_time();
+    if (!anySeen && now < quietUntil) return false;
+    if (anySeen && now - firstAt > (int64_t)EVENT_WINDOW_US) return false;   // too late for this event (the loop can be busy sending)
     if (!c->seen) {
       c->seen = true;
       c->fall = e->cap_value;
-      if (!anySeen) { anySeen = true; firstAt = esp_timer_get_time(); }
+      c->at = now;
+      if (!anySeen) { anySeen = true; firstAt = now; }
     }
   } else if (c->seen && !c->rose) {
     c->rose = true;
@@ -170,6 +174,33 @@ void captureRearm() {
   quietUntil = firstAt + EVENT_WINDOW_US + (int64_t)LOCKOUT_MS * 1000;
   for (auto &c : ch) { c.seen = false; c.rose = false; }
   anySeen = false;
+  armed = true;
+}
+
+// Our own radio puts a blip on some mics as it switches off. Forget start edges from that moment and keep listening, so
+// a shot just after it is still timed. If all 4 mics have an edge in there it was a shot: keep it. A mic that heard a
+// shot before the blip keeps its time; one that had only the blip is free again to hear the shot.
+void captureRadioSent() {
+  int64_t end = esp_timer_get_time();
+  delayMicroseconds(RADIO_BLIP_AFTER_US);              // let the blip finish
+  bool blip[4];
+  int n = 0;
+  for (int i = 0; i < 4; i++) {
+    Chan &c = ch[i < 3 ? i : 4];
+    blip[i] = c.seen && c.at >= end - (int64_t)RADIO_BLIP_BEFORE_US && c.at <= end + (int64_t)RADIO_BLIP_AFTER_US;
+    n += blip[i];
+  }
+  if (n == 0 || n == 4) return;
+  armed = false;
+  bool any = false;
+  int64_t first = 0;
+  for (auto &c : ch) {
+    if (c.mic < 0) continue;
+    if (blip[c.mic]) { c.seen = false; c.rose = false; }
+    else if (c.seen && (!any || c.at < first)) { any = true; first = c.at; }
+  }
+  anySeen = any;
+  if (any) firstAt = first;
   armed = true;
 }
 

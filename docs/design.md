@@ -385,7 +385,9 @@ mic signal UP (bench test confirms): mic on each comparator's - input, pot on it
   should go +).
 - **GPS** (`gps.cpp`): PPS edge timed by capture, UTC second from the RMC sentence; each hit carries the GPS time the
   bullet crossed the plane (for time of flight). **Radio**: 915 MHz SF9 500 kHz, ~21 dBm with the V4's front end;
-  hits sent one at a time, each resent until the bench acks (3 tries); status every 30 s. A ~40-byte
+  hits sent one at a time, each resent until the bench acks (3 tries); status every 30 s for
+  the first 5 min, then every 2 min (Dec 15). As the radio switches off after each packet it puts one blip on mics 1
+  and 3 (measured on the board Dec 15); the target forgets edges from that moment, unless all 4 mics have one. A ~40-byte
   packet is ~67 ms on air. Config from the bench: frame size, temperature,
   bullet speed at the target, descent angle, distance limit, zero tilt.
 - USB serial (115200): prints every event; commands `show`, `frame W H`, `temp`, `speed`, `descent`, `limit`, `pair`,

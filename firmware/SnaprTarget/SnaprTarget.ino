@@ -67,6 +67,7 @@ static uint16_t shots = 0;
 static uint8_t micMissRun[4] = {0, 0, 0, 0};
 static uint8_t micDead = 0;
 static uint32_t lastStatusMs = 0;
+static uint32_t statusSoonMs = 0;      // send a status early, at this time (0 = no)
 
 // send queue: hits go one at a time and each goes again until the bench says it got it (3 tries).
 // One at a time because the radio can't listen while it sends: a packet sent while the bench is acking the last
@@ -156,6 +157,13 @@ static void handleEvent(const ShotTimes &st) {
   float pulse = median(pulses, np);
   Serial.printf("event: mics %c%c%c%c, spread %.1f us, pulse %.0f us\n", st.mask & 1 ? '1' : '-',
                 st.mask & 2 ? '2' : '-', st.mask & 4 ? '3' : '-', st.mask & 8 ? '4' : '-', spreadUs, pulse);
+  // each mic's own time after the first one, and its pulse (for checking mics on the bench, e.g. clap tests)
+  Serial.print("  times (us after the first):");
+  for (int i = 0; i < 4; i++) {
+    if (st.mask & (1 << i)) Serial.printf("  %d: %.1f (pulse %.0f)", i + 1, (uint32_t)(st.ticks[i] - first) / tpu, st.pulseUs[i]);
+    else Serial.printf("  %d: -", i + 1);
+  }
+  Serial.println();
   if (n < 3) { Serial.println("  ignored: fewer than 3 mics"); return; }
 
   // long pulses: a muzzle blast or other loud noise, not a bullet passing. Ignored (the blast isn't used: GPS gives
@@ -188,10 +196,12 @@ static void handleEvent(const ShotTimes &st) {
   if (settings.limitFt > 0 && distFt > settings.limitFt) { Serial.println("  ignored: beyond the distance limit"); return; }
 
   // mic health: a mic that keeps missing while the others hear the crack is probably shot or unplugged
+  const uint8_t deadBefore = micDead;
   for (int i = 0; i < 4; i++) {
     if (st.mask & (1 << i)) { micMissRun[i] = 0; micDead &= ~(1 << i); }
     else if (++micMissRun[i] >= 3) micDead |= 1 << i;
   }
+  if (micDead != deadBefore) statusSoonMs = millis() + 2000;   // tell the bench now (after the hit and its ack)
 
   PktHit h = {};
   header(h.h, 'H', ++seq);
@@ -245,7 +255,7 @@ static void sendStatus() {
   s.shots = shots;
   s.uptimeS = millis() / 1000;
   s.chipTempC = (int8_t)tl.tempC;
-  radioSend(&s, sizeof s);   // no resend: another comes in 30 s
+  radioSend(&s, sizeof s);   // no resend: another comes later
   posDueMs = millis() + 300; // then the position (the bench is busy with Bluetooth for a moment)
 }
 
@@ -397,6 +407,7 @@ void setup() {
   gpsBegin();
   if (!radioBegin()) Serial.println("radio not working: hits only on USB");
   if (!captureBegin()) Serial.println("CAPTURE FAILED: no mics");
+  radioSentHook = captureRadioSent;
   prefs.begin("snapr", true);
   bool down = prefs.getBool("down", false);
   prefs.end();
@@ -418,7 +429,12 @@ void loop() {
   int n = radioReceive(buf, sizeof buf);
   if (n > 0) handlePacket(buf, n);
   pumpSend();
-  if (millis() - lastStatusMs > STATUS_EVERY_MS) { lastStatusMs = millis(); sendStatus(); }
+  const uint32_t every = millis() < STATUS_SETUP_FOR_MS ? STATUS_SETUP_MS : STATUS_EVERY_MS;
+  if (millis() - lastStatusMs > every || (statusSoonMs && (int32_t)(millis() - statusSoonMs) >= 0)) {
+    lastStatusMs = millis();
+    statusSoonMs = 0;
+    sendStatus();
+  }
   if (posDueMs && (int32_t)(millis() - posDueMs) >= 0) { posDueMs = 0; sendPos(); }
   static String line;
   while (Serial.available()) {

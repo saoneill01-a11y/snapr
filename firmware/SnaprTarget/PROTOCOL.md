@@ -25,7 +25,7 @@ Every packet starts with the same 7-byte header; a box ignores packets whose `pa
 | usIntoSec | u32 | GPS: microseconds into that second |
 | batteryMv | u16 | |
 
-## 'S' status (target -> bench, 33 bytes): every 30 s and after a config; not acked
+## 'S' status (target -> bench, 33 bytes): every 30 s for the first 5 min, then every 2 min; also after a config and when a mic starts or stops missing shots; not acked
 batteryMv u16, leanCdeg i16, rollCdeg i16, swayTenthDeg u8, flags u8 (bit 0 tilt sensor found, bit 1 tilt zeroed,
 bit 2 GPS fix), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:
 comparator LOW at rest = trigger level too close), frameWMm u16, frameHMm u16, tempTenthC i16, speedFps u16,
