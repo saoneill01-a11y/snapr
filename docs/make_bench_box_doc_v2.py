@@ -516,7 +516,7 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
        "flush with the top. Let it cool a minute. Do all four.",
        "Small perfboard: screw it onto its posts (back right) with M2 x 6 screws.",
        ("Antenna socket: ", "from inside, push the pigtail's gold threaded socket out through the small hole in "
-        "the back wall (behind where the Heltec goes). Inside: the toothed washer goes on first, behind the wall. "
+        "the back wall (the battery's side, left of the Heltec). Inside: the toothed washer goes on first, behind the wall. "
         "Outside: the flat washer, then the nut. Snug it with an 8 mm (5/16 in) wrench while you hold the socket still."),
        "Heltec: first click the pigtail's tiny plug onto its LoRa socket (underneath when it's in the box, at the "
        "end away from the USB-C): you can't reach it once the board is screwed down. Then the Heltec on its four "
@@ -540,7 +540,8 @@ steps(["Heat-set inserts (brass threads for the lid screws): iron at about 220 Â
        ("Coiled antenna: ", "not used; the 915 MHz antenna replaces it."),
        "A small dab of hot glue over each tiny gold plug where it clicks onto the Heltec, so it can't pop "
        "off. It peels off later if you need it out.",
-       "Tuck the wires in so nothing is pinched. Gasket on the rim, lid on, four M3 x 10 screws, snug.",
+       "Tuck the wires in so nothing is pinched. Gasket on the rim, then the lid with the gap in its inside rib over the button, "
+       "four M3 x 10 screws, snug.",
        "Feet: press the four TPU feet into the round pockets in the bottom corners. They hold by squeeze, no glue."])
 sub("The mic board in its holder")
 picture(ROOT / "img" / "cad_bench_mic.png", 6.4)

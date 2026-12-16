@@ -222,7 +222,7 @@ Files in `docs/cad/box/`: `snapr_target_box.sc`, `.step`, `print_box.stl`, `prin
 `docs/img/cad_target_box.png` (`docs/cad/render_box.py`). Axes: x = width, y = up (as it stands), z = depth, back
 wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, open side up; lid flat), no supports.
 - Walls 2.5 mm. Lid fixing (Sean, Dec 8): 4 square corner blocks 8 x 8 (inside edge rounded r3) with **M3
-  heat-set inserts** (hole 4.0 x 6 deep, centers 4 mm in from the inside walls); lid holes 3.4. Seal (Sean, Dec 8): flat **TPU gasket** 1.5 mm
+  heat-set inserts** (hole 4.0 x 8 deep since Dec 16, was 6; centers 4 mm in from the inside walls); lid holes 3.4. Seal (Sean, Dec 8): flat **TPU gasket** 1.5 mm
   thick, the wall outline (2.5 wide) plus corner pads with screw holes (`print_box_gasket_TPU.stl`, prints flat).
   Lid 3.5 mm thick with a 1.5 x 3 mm rib on its underside, 0.4 mm inside the walls (stiffens it so the long sides
   press the gasket, keeps the gasket from squeezing in, lines the lid up). Screws now **M3 x 10** (lid 3.5 + gasket
@@ -577,8 +577,9 @@ got is checked against the truth: position, time of flight, 3-mic shots, the dis
   `print_bench_lid_2color.3mf` (or `print_bench_lid.stl` + `print_bench_lid_lettering.stl`). 102 x 71 x 29.5 box (was 26.5, Dec 10),
   2.5 mm walls; Heltec posts d7 x 8 at x 48.2/62.2, y 21.0/50.0 (17.5 mm from the inside of the USB-C wall, Sean measured Dec 9, then 1 mm
   further back Dec 10 for the battery cable plug); perf posts d7 x 5 at x 74.5/93.9, y 23.9/56.0 (19.4 x 32.1, Dec 10); USB-C slot
-  x 49.2-61.2, z 7.5-14.5 (7 mm high, Sean Dec 9); mic hole d6 at x 78.5, z 14; button d12.2 in the left wall at y 32.5, z 18.5 (high
-  enough that its body clears the LiPo); corner blocks + M3 inserts; gasket 1.5; lid 3.5 + ribs; lid screws M3 x 10.
+  x 49.2-61.2, z 7.5-14.5 (7 mm high, Sean Dec 9); mic hole d4 at x 78.5, z 14, with the mic board's
+  slot behind it (Dec 16); button d12.2 in the left wall at y 32.5, z 20.5 (2 mm up Dec 16, Sean: room for the LiPo);
+  antenna SMA hole x 25 (was 55, hit the Heltec; Sean Dec 16), z 17; corner blocks + M3 insert holes 4.0 x 8 deep (was 6, both boxes, Sean Dec 16); gasket 1.5; lid 3.5 + ribs; lid screws M3 x 10.
   Picture `docs/img/cad_bench_box.png` (`docs/cad/render_bench.py`).
 - **Build guide** (Dec 8; Sean OK'd the wiring as drawn): `docs/SNAPR Bench Box Build Guide.docx` (`docs/make_bench_box_doc.py`, pictures
   `docs/bench_box_pictures.py` -> `docs/img/benchbox_*.png`). New small 1-channel board (mic on pin 4, pot on pin 5,
