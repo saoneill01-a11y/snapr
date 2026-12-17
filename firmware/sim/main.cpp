@@ -12,6 +12,7 @@
 #include <cstring>
 
 namespace tgt {
+extern int tippedCalls;
 extern HardwareSerial Serial, Serial1;
 void setup();
 void loop();
@@ -298,6 +299,7 @@ int main(int argc, char **argv) {
     sim::phoneWrite(CMD, c);
   });
   sim::at(7 * S, &B, [] { sim::phoneWrite(CMD, "ZERO"); });                // frame is plumb now
+  if (!O.down && !O.mics) sim::at(14 * S, &B, [] { sim::phoneWrite(CMD, "TIPPED"); });
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
   sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
@@ -404,6 +406,7 @@ int main(int argc, char **argv) {
   }
   if (resent != (int)hits.size()) fail("SYNC 0 resent %d hits, expected %zu", resent, hits.size());
   if (!tgt::settings.tiltZeroed && sim::tiltFitted) fail("ZERO didn't reach the target");
+  if (!O.down && !O.mics && !tgt::tippedCalls) fail("TIPPED didn't reach the target");
 
   // anything either board printed that looks like trouble
   for (sim::Board *b : {&T, &B})

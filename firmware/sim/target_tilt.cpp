@@ -18,6 +18,8 @@ Tilt tiltAt(int64_t) {
   return t;
 }
 Tilt tiltNow() { return tiltAt(0); }
+int tippedCalls = 0;
+bool tiltTipped() { tippedCalls++; return sim::tiltFitted && settings.tiltZeroed; }
 bool tiltZero() {
   if (!sim::tiltFitted) return false;
   delay(500);

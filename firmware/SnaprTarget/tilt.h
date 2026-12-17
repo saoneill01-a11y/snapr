@@ -17,4 +17,5 @@ bool tiltBegin();
 Tilt tiltAt(int64_t whenUs);   // tilt at that esp_timer time (nearest sample in the last ~0.5 s)
 Tilt tiltNow();
 bool tiltZero();               // frame is plumb right now: remember "up" (saved to flash)
+bool tiltTipped();             // frame is tipped straight back right now: remember which way the box faces (saved)
 bool tiltPresent();

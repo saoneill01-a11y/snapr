@@ -56,7 +56,8 @@ struct PktConfig {
   int16_t descentCdeg;          // -32768 = leave as is
   uint8_t limitFt;              // 255 = leave as is
   uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN,
-                                // 4 Bluetooth on for 10 min (firmware update), 5 Bluetooth off
+                                // 4 Bluetooth on for 10 min (firmware update), 5 Bluetooth off,
+                                // 6 the frame is tipped straight back now: learn which way the box faces (0.5.2)
 };
 // mic positions measured from a photo (Range Book's marker caps, Dec 11); acked like a config
 struct PktMics {

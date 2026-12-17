@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.1";
+static const char *FW = "0.5.2";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -385,13 +385,14 @@ static void handleCommand(char *s) {
   const char *rest = s + strlen(word);
   if (!strcmp(word, "HELP")) {
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
-    Serial.println("ZERO (frame is plumb now) | PAIR n (target and this box) | PAIR n BENCH (this box only) | STATUS | GPS | SYNC n | TEST");
+    Serial.println("ZERO (frame is plumb now) | TIPPED (frame is tipped straight back now) | PAIR n (target and this box) | PAIR n BENCH (this box only) | STATUS | GPS | SYNC n | TEST");
     Serial.println("TARGET BT ON | TARGET BT OFF (the target box's Bluetooth, for a firmware update; off by itself after 10 min)");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
     Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the center, x right, y up; from a photo) | MICS OFF (back to w x h)");
-  } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO")) {
+  } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO") || !strcmp(word, "TIPPED")) {
     cfgBlank(cfgOut);
     if (!strcmp(word, "ZERO")) cfgOut.command = 1;
+    if (!strcmp(word, "TIPPED")) cfgOut.command = 6;
     char key[16];
     float v;
     const char *p = rest;

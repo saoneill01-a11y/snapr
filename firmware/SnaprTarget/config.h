@@ -56,7 +56,7 @@ struct Settings {
   float limitFt = 8;            // ignore anything farther than this from the frame center (0 = no limit)
   // tilt zero: the "up" direction and the frame's normal in sensor axes, saved by the "zero" command
   float up[3] = {0, 1, 0};
-  float normal[3] = {-1, 0, 0}; // sensor axis pointing toward the shooter (board in the slot: -X)
+  float normal[3] = {-1, 0, 0}; // sensor axis toward the shooter: -X for a box flat behind the pipe; "tipped" learns it
   bool tiltZeroed = false;
 };
 

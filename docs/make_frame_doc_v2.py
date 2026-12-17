@@ -337,34 +337,52 @@ for j, job in enumerate(JOBS, 1):
     checkbox_list(job["check"])
 
 # ---------------------------------------------------------------- 3 zero
-doc.add_heading("3. Zero the tilt sensor (at home, once)", 1).paragraph_format.page_break_before = True
-para("The box measures how far the frame leans, so each hit can be corrected for it. Tell it once what \"straight "
-     "up\" is, at home on a flat floor. It's saved in the box, even with the power off.")
+doc.add_heading("3. Set up the tilt sensor (at home, once)", 1).paragraph_format.page_break_before = True
+para("The box measures how far the frame leans, so each hit can be corrected for it. Tell it two things once, at home "
+     "on a flat floor: what \"straight up\" is, then which way the shooter is. Both are saved in the box, even with the "
+     "power off.")
+sub("First: straight up")
 steps(["The whole frame together with the box zip-tied on its bracket, exactly as it will be at the range.",
        "Stand it on a flat, level floor (a garage floor is fine). Sandbags or a helper to hold it still.",
        "Level against the side of an upright: bubble centered. Then against the front of the same upright: centered "
        "again. Slip thin card under a foot until both read level. Check the other upright too.",
        "Switch the box on and wait a few seconds without touching the frame.",
        "Send ZERO. The answer should say ok (cfg ok).",
-       "Wait half a minute, then send STATUS."])
+       "Send STATUS and read lean and roll."])
 sub("Check")
 checkbox_list(["STATUS: lean (ln) and roll (rl) both read close to 0 (degrees)"])
-para("Zero it again only if:", bold=True)
+sub("Then: which way the box faces", new_page=True)
+para("The sensor can't tell by itself which way the shooter is, because the box can sit behind the pipe or beside it, "
+     "turned any way. Tipping the frame straight back shows it. Both boxes need firmware 0.5.2 or newer.")
+steps(["Do the ZERO above first, with the frame plumb.",
+       "Put a book about 1 in thick under BOTH front legs (the ones pointing at the shooter), so the top tips straight "
+       "back, away from the shooter. Not under just one leg: that tips it sideways too.",
+       "Let go of the frame and wait a few seconds.",
+       "Send TIPPED, with the frame still tipped. The target answers with a new lean and roll within a few seconds.",
+       "Take the book out. Wait for the target's next report: every 30 seconds in its first 5 minutes, then every 2 "
+       "minutes. STATUS shows the last one, and how old it is."])
+sub("Check")
+checkbox_list(["With the book in: lean (ln) between +2 and +4, roll (rl) within about half a degree of 0",
+               "With the book out: both close to 0 again"])
+para("If lean hardly changed, or is minus, or roll is the one that changed, it didn't learn it: check the book is under "
+     "both front legs, and do this part again.")
+para("Do both parts again only if:", bold=True)
 steps(["The box moves on the frame: a new bracket, a reprinted box, or the box sitting differently on the pipe after "
        "you take it off and put it back.",
        "A check shows it's off: frame plumb by the level, but STATUS reads more than about half a degree.",
        "Once a season, as a check."], style="List Bullet")
-tip("Until Range Book has its SNAPR page: plug the bench box into the Mac by USB and type ZERO and STATUS in the "
-    "serial monitor (Claude can do it), or send them to \"RB SNAPR\" from a Bluetooth serial app on your phone.",
+tip("On Range Book's SNAPR page, tap the buttons: Frame is plumb now (ZERO), Frame is tipped back now (TIPPED) and Ask "
+    "for status (STATUS). Without it: plug the bench box into a computer by USB and type ZERO or TIPPED in the serial "
+    "monitor. The target's lean and roll print there by themselves with each report.",
     label="How to send it: ")
 
 # ---------------------------------------------------------------- 4 range
 doc.add_heading("4. At the range", 1).paragraph_format.page_break_before = True
 steps(["Stand the frame square to your bench, so you look straight at it. A sandbag on each back leg.",
-       "Get it about plumb with the level. It doesn't have to be perfect. No ZERO needed (done at home).",
+       "Get it about plumb with the level. It doesn't have to be perfect. No ZERO or TIPPED needed (done at home).",
        "Switch the box on.",
-       "Send the frame size: SET w=610 h=914 (or the w and h you wrote down in job 6). Until Range Book has its "
-       "SNAPR page, send it the same way as ZERO.",
+       "Send the frame size: SET w=610 h=914 (or the w and h you wrote down in job 6), or type it in on "
+       "Range Book's SNAPR page (24 x 36 in) and tap Send settings.",
        "First shot: if it lands somewhere other than the hole, the calibration offset in Range Book fixes it (when "
        "Range Book has it)."])
 sub("Check")
@@ -442,6 +460,8 @@ steps([("Pipes 1 and 2 are 22 3/8 in, not 24: ", "each mic sits exactly where tw
         "spacing stays the same every trip."),
        ("The box must not move on the pipe: ", "its tilt sensor measures the frame's lean, so it has to lean with "
         "the frame."),
+       ("The box can face any way on the pipe: ", "behind it or beside it, lid in or out. The tip-back step teaches it "
+        "which way the shooter is. Without that step, the lean can be read backward or as roll."),
        ("The tilt sensor sees lean, not turn: ", "it can't tell if the frame is turned left or right, so facing it "
         "square to the bench is still up to you."),
        ("Wind: ", "SNAPR reads the lean at the moment of each shot, so a small sway doesn't matter. A frame that "

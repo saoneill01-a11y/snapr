@@ -26,7 +26,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.1";
+static const char *FW = "0.5.2";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -374,6 +374,7 @@ static void handlePacket(const uint8_t *buf, int len) {
     if (c->descentCdeg != -32768) settings.descentDeg = c->descentCdeg / 100.0f;
     if (c->limitFt != 255) settings.limitFt = c->limitFt;
     if (c->command == 1) tiltZero();
+    if (c->command == 6) Serial.println(tiltTipped() ? "learned which way the box faces" : "not learned: zero it plumb first, then tip it back 2 to 25 degrees");
     if (c->command == 2 || c->command == 3) setCrackDown(c->command == 3, true);
     saveSettings();
     PktAck a;
@@ -451,7 +452,7 @@ static void command(String s) {
   float a = 0, b = 0;
   if (s == "help") {
     Serial.println("show | frame W H (mm, mic center to center) | temp C | speed FPS (at the target) | descent DEG");
-    Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | test X Y (inches) | status");
+    Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | tipped (frame is tipped straight back now) | test X Y (inches) | status");
     Serial.println("bt on | bt off (Bluetooth for a firmware update; goes off by itself after 10 min; on by itself for 2 min at power-on)");
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
     Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the center, x right, y up, from a photo) | mics off (back to the frame)");
@@ -476,6 +477,7 @@ static void command(String s) {
   else if (s == "bt on") btStartUp(BT_WINDOW_MS);
   else if (s == "bt off") btShutDown();
   else if (s == "zero") Serial.println(tiltZero() ? "tilt zeroed: this is plumb" : "no tilt sensor");
+  else if (s == "tipped") Serial.println(tiltTipped() ? "learned which way the box faces" : "not learned: zero it plumb first, then tip it back 2 to 25 degrees");
   else if (sscanf(s.c_str(), "test %f %f", &a, &b) == 2) selfTest(a, b);
   else if (s == "status") { sendStatus(); Serial.println("status sent"); }
   else if (s.length()) Serial.println("? type help");

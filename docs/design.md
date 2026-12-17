@@ -271,6 +271,11 @@ wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, ope
   - Zero it once with the frame plumb; after that it reads the lean at each setup (~0.5 deg; cheap sensors drift a
     little with temperature).
   - It can't see the frame turned left or right (gravity doesn't change).
+  - **Which way the box faces (Dec 17, fw 0.5.2):** a zero only teaches the sensor which way is up, not which way the
+    shooter is; the program assumed the box flat behind the pipe. Sean's sits beside the pipe, a quarter turn round
+    from the guide's picture (lid facing out to the shooter's right, antenna downrange; fine there), so a 3.5 deg tip back read as lean -0.2, roll 3.5. Now the target learns it: zero it plumb, tip the frame
+    straight back (a 1 in book under both front legs), `TIPPED` (Range Book: Frame is tipped back now). Works for any
+    turn, kept in flash, needed once. Sums in `tilt_math.h`, checked by `test/tilt_test.cpp`.
   - **Wind sway (Sean asked Dec 8):** read the MPU-6050 continuously (~500 Hz; it can do 1 kHz) and keep the tilt
     at the exact moment of each crack. Use its gyro too (complementary filter): the accelerometer alone reads swing
     as tilt, the gyro alone drifts; together ~0.1-0.2 deg while moving. The gyro also sees left-right twist in the

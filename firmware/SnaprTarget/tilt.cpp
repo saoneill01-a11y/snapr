@@ -1,12 +1,13 @@
 // SNAPR target tilt sensor. See tilt.h.
 #include "tilt.h"
 #include "config.h"
+#include "tilt_math.h"
 #include <Wire.h>
 #include "esp_timer.h"
 
 static const uint8_t MPU = 0x68;
 static bool present = false;
-static const float RAD = 57.29578f;
+static const float RAD = TILT_RAD;
 
 // history: filtered "up" direction (sensor axes) with its time
 struct Sample { int64_t t; float up[3]; };
@@ -39,10 +40,7 @@ static bool readRaw(float a[3], float g[3], float &temp) {
   return true;
 }
 
-static void norm(float v[3]) {
-  float n = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-  if (n > 1e-6f) { v[0] /= n; v[1] /= n; v[2] /= n; }
-}
+static void norm(float v[3]) { tiltNorm(v); }
 
 static void task(void *) {
   const float dt = 0.002f, alpha = 0.98f;
@@ -113,19 +111,7 @@ bool tiltBegin() {
 bool tiltPresent() { return present; }
 
 // lean and roll of a measured up vector, using the zeroed frame axes
-static void angles(const float up[3], float &lean, float &roll) {
-  const float *y = settings.up;     // frame "up" in sensor axes, when plumb
-  float z[3] = {settings.normal[0], settings.normal[1], settings.normal[2]};
-  float d = z[0] * y[0] + z[1] * y[1] + z[2] * y[2];
-  for (int i = 0; i < 3; i++) z[i] -= d * y[i];
-  norm(z);
-  float x[3] = {y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]};   // y cross z
-  float uz = up[0] * z[0] + up[1] * z[1] + up[2] * z[2];
-  float ux = up[0] * x[0] + up[1] * x[1] + up[2] * x[2];
-  float uy = up[0] * y[0] + up[1] * y[1] + up[2] * y[2];
-  lean = asinf(fmaxf(-1, fminf(1, uz))) * RAD;          // top back: the frame's normal tips up
-  roll = atan2f(-ux, uy) * RAD;                          // clockwise: the right side drops
-}
+static void angles(const float up[3], float &lean, float &roll) { tiltAngles(up, settings.up, settings.normal, lean, roll); }
 
 Tilt tiltAt(int64_t when) {
   Tilt t = {false, 0, 0, 0, chipTemp};
@@ -158,6 +144,19 @@ bool tiltZero() {
   norm(s);
   for (int k = 0; k < 3; k++) settings.up[k] = s[k];
   settings.tiltZeroed = true;
+  saveSettings();
+  return true;
+}
+
+bool tiltTipped() {
+  if (!present || !settings.tiltZeroed) return false;
+  float s[3] = {0, 0, 0};
+  for (int i = 0; i < 25; i++) { for (int k = 0; k < 3; k++) s[k] += est[k]; delay(20); }
+  norm(s);
+  if (!tiltLearnNormal(s, settings.up, settings.normal)) return false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  swayCount = swayHead = 0;        // the last 4 s of lean were worked out the old way
+  xSemaphoreGive(lock);
   saveSettings();
   return true;
 }
