@@ -102,6 +102,53 @@ static void tryBox(sim::Board &b, const char *mine, const char *other, std::init
   check(b.restarted, "and restarts into the new program");
 }
 
+// the tilt straight to a phone at the target
+static const char *TILT = "bac90008-31a3-4253-8e7f-46e05b0e1f96";
+static int tilts(int64_t since, double lean) {           // readings since then; -1 if one is wrong
+  int n = 0;
+  for (auto &x : sim::phoneNotes) {
+    if (x.ns < since || x.uuid != TILT || x.value.find("{\"tl\":[") != 0) continue;
+    if (fabs(atof(x.value.c_str() + 7) - lean) > 0.02) return -1;
+    n++;
+  }
+  return n;
+}
+static bool tiltSaid(const char *text, int64_t since) {
+  for (auto &x : sim::phoneNotes) if (x.ns >= since && x.uuid == TILT && x.value == text) return true;
+  return false;
+}
+static void tryTilt(sim::Board &T) {
+  printf("\ntilt over the target's own Bluetooth\n");
+  sim::leanDeg = 2.5;
+  int64_t t0 = sim::nowNs;
+  wait(3);
+  check(tilts(t0, 2.5) == 0, "quiet until asked");
+  sim::phoneWrite(&T, TILT, "TIPPED"); wait(1.5);
+  sim::phoneWrite(&T, TILT, "ZERO"); wait(1.5);
+  check(tiltSaid("{\"zero\":1}", t0), "ZERO");
+  sim::leanDeg = 5.7;
+  t0 = sim::nowNs;
+  sim::phoneWrite(&T, TILT, "ON"); wait(10);
+  int n = tilts(t0, 3.2);
+  printf("      %d readings in 10 s\n", n);
+  check(n >= 45 && n <= 52, "ON: 5 a second, measured from the zero");
+  bang(T, {6, 45, 3, 4}); wait(1);
+  check(logged(T, "event: mics 1234", t0), "still hears shots meanwhile");
+  sim::phoneWrite(&T, TILT, "TIPPED"); wait(1.5);
+  check(tiltSaid("{\"tipped\":1}", t0), "TIPPED");
+  sim::phoneWrite(&T, TILT, "OFF"); wait(0.5);
+  t0 = sim::nowNs; wait(5);
+  check(tilts(t0, 3.2) == 0, "OFF: quiet");
+  sim::phoneWrite(&T, TILT, "ON"); wait(130);
+  check(T.bleOn, "Bluetooth stays on while the phone is there");
+  sim::phoneConnect(&T, false); wait(0.5);
+  t0 = sim::nowNs; wait(5);
+  check(tilts(t0, 3.2) == 0, "phone leaves: quiet");
+  sim::phoneConnect(&T, true); t0 = sim::nowNs; wait(5);
+  check(tilts(t0, 3.2) == 0, "back again: quiet until asked");
+  sim::leanDeg = 0;
+}
+
 static bool statusHas(const char *text) { return lastStatus().find(text) != std::string::npos; }
 static bool told(const char *text, int64_t since) {
   for (auto &n : sim::phoneNotes) if (n.ns >= since && n.uuid == STATUS && n.value == text) return true;
@@ -191,6 +238,7 @@ int otaTest(sim::Board &T, sim::Board &B, bool restart) {
   sim::phoneWrite(&B, CMD, "TARGET BT ON"); wait(5);
   sim::phoneConnect(&T, true); wait(1);
 
+  tryTilt(T);
   tryBox(T, "SNAPR-FW:target:", "SNAPR-FW:bench:", {6, 45, 3, 4}, "event: mics 1234");
   tryBox(B, "SNAPR-FW:bench:", "SNAPR-FW:target:", {4}, "shot ");
 

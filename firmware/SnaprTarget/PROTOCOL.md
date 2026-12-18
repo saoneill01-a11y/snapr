@@ -65,3 +65,15 @@ changes only when it gets the ack, so a lost ack can't split them up (send it ag
   (neighbors' bullets); without GPS, the arrival time of the LoRa packet (~50 ms late) is a rough check.
 - Apply the calibration-shot offset (and the frame roll, for sight corrections) before plotting.
 - Time of flight = GPS crossing time - shot time (bench mic, corrected for its distance from the muzzle).
+
+## 'L' live tilt on/off (bench -> target) and 'T' live tilt (target -> bench), fw 0.5.3
+Not acked. `L`: header, `on` u8 (1 keep sending, 0 stop now). `T`: header, `leanCdeg` i16, `rollCdeg` i16 (0.01 deg), `swayTenthDeg` u8,
+`flags` u8 (bit 0 sensor found, bit 1 zeroed); every 350 ms while on. The target stops by itself 10 s after the last `L`, then sends
+one normal status.
+
+## Tilt over the target's own Bluetooth (fw 0.5.4)
+For a phone standing at the target. Service `bac90010-31a3-4253-8e7f-46e05b0e1f96` (on for 2 min after the box is switched on, longer
+while a phone is connected, see `../SnaprBench/PROTOCOL.md` "Firmware update"), characteristic
+`bac90008-31a3-4253-8e7f-46e05b0e1f96` (read, write, notify). Write `ON`: `{"tl":[lean,roll,sway,flags]}` every 200 ms (degrees; flags
+bit 0 sensor found, bit 1 zeroed) until `OFF` or the phone leaves. `ZERO` answers `{"zero":1}` (0 = no sensor), `TIPPED` answers
+`{"tipped":1}` (0 = not zeroed, or not tipped 2 to 25 degrees).

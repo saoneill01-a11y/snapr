@@ -17,6 +17,7 @@
 #include <Preferences.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
+#include <BLE2902.h>
 #include <esp_bt.h>
 #include "config.h"
 #include "capture.h"
@@ -26,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.2";
+static const char *FW = "0.5.4";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -68,7 +69,7 @@ void saveSettings() {
   prefs.end();
 }
 
-// ---------------------------------------------------------------- Bluetooth, only for firmware updates (Dec 15)
+// ---------------------------------------------------------------- Bluetooth: firmware updates (Dec 15) and the tilt, at the target (Dec 17)
 // OFF in normal use (one less radio near the mics). It's on for BT_POWERON_MS after the box is switched on, and for
 // BT_WINDOW_MS when Range Book asks through the bench box and LoRa (config command 4); longer while a phone is connected.
 #define BT_NAME  "SNAPR target %u"      // with the pair number. Not "RB SNAPR...": Range Book lists those as bench boxes
@@ -77,6 +78,24 @@ void saveSettings() {
 static bool btOn = false;
 static uint32_t btOffAt = 0, btWindow = BT_WINDOW_MS;
 static volatile bool btConnected = false, btAdvertise = false;
+
+// The tilt straight to a phone standing at the target, where the bench box's Bluetooth doesn't reach (Sean, Dec 17).
+// The phone writes ON, OFF, ZERO or TIPPED; readings and answers come back as notifications.
+#define TILT_UUID "bac90008-31a3-4253-8e7f-46e05b0e1f96"
+static const uint32_t BT_TILT_EVERY_MS = 200;
+static BLECharacteristic *chTilt = nullptr;
+static volatile char btTiltCmd = 0;    // '1' ON, '0' OFF, 'Z' ZERO, 'T' TIPPED: done in loop(), not in the Bluetooth task
+static bool btTiltOn = false;
+class TiltCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    String v = c->getValue();
+    v.trim();
+    if (v == "ON") btTiltCmd = '1';
+    else if (v == "OFF") btTiltCmd = '0';
+    else if (v == "ZERO") btTiltCmd = 'Z';
+    else if (v == "TIPPED") btTiltCmd = 'T';
+  }
+};
 
 class ServerCB : public BLEServerCallbacks {
   void onConnect(BLEServer *) override { btConnected = true; Serial.println("Bluetooth: phone connected"); }
@@ -98,6 +117,13 @@ static void btStartUp(uint32_t forMs) {
   server->setCallbacks(&cb);
   BLEService *svc = server->createService(BLEUUID(SVC_UUID), 10);
   otaAttach(svc, OTA_UUID);
+  static TiltCB tiltCb;
+  chTilt = svc->createCharacteristic(TILT_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_NOTIFY);
+  chTilt->addDescriptor(new BLE2902());
+  chTilt->setCallbacks(&tiltCb);
+  chTilt->setValue("{}");
+  btTiltCmd = 0;
+  btTiltOn = false;
   svc->start();
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(SVC_UUID);
@@ -113,6 +139,8 @@ static void btStartUp(uint32_t forMs) {
 static void btShutDown() {
   if (!btOn) return;
   otaDetach();
+  chTilt = nullptr;
+  btTiltOn = false;
   BLEDevice::deinit(false);          // false: it can be switched on again later
   btOn = false;
   btConnected = false;
@@ -340,6 +368,49 @@ static void sendPos() {
   radioSend(&p, sizeof p);
 }
 
+// live tilt for plumbing the frame: on while the bench box keeps asking
+static uint32_t levelLastMs = 0, levelSentMs = 0;
+static bool levelOn = false;
+static void levelStop() {
+  levelOn = false;
+  statusSoonMs = (millis() + 300) | 1;    // one normal report with where it ended up, then the usual pace
+  Serial.println("live tilt off");
+}
+static void levelPump() {
+  if (!levelOn) return;
+  if (millis() - levelLastMs > LEVEL_HOLD_MS) { levelStop(); return; }
+  if (millis() - levelSentMs < LEVEL_EVERY_MS) return;
+  levelSentMs = millis();
+  PktTilt t = {};
+  header(t.h, 'T', ++seq);
+  Tilt tl = tiltNow();
+  t.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
+  t.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
+  t.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
+  t.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0);
+  radioSend(&t, sizeof t);
+}
+
+static void btTiltSay(const char *j) {
+  chTilt->setValue(j);
+  chTilt->notify();
+}
+static void btTiltPump() {
+  static uint32_t sentMs = 0;
+  if (!btOn || !chTilt || !btConnected) { btTiltOn = false; btTiltCmd = 0; return; }
+  const char c = btTiltCmd;
+  btTiltCmd = 0;
+  if (c == '1' || c == '0') btTiltOn = c == '1';
+  else if (c == 'Z') { btTiltSay(tiltZero() ? "{\"zero\":1}" : "{\"zero\":0}"); statusSoonMs = (millis() + 500) | 1; }
+  else if (c == 'T') { btTiltSay(tiltTipped() ? "{\"tipped\":1}" : "{\"tipped\":0}"); statusSoonMs = (millis() + 500) | 1; }
+  if (!btTiltOn || millis() - sentMs < BT_TILT_EVERY_MS) return;
+  sentMs = millis();
+  Tilt t = tiltNow();
+  char j[72];
+  snprintf(j, sizeof j, "{\"tl\":[%.2f,%.2f,%.1f,%d]}", t.leanDeg, t.rollDeg, t.swayDeg, (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0));
+  btTiltSay(j);
+}
+
 static void handlePacket(const uint8_t *buf, int len) {
   if (len < (int)sizeof(PktHeader)) return;
   const PktHeader *h = (const PktHeader *)buf;
@@ -363,6 +434,14 @@ static void handlePacket(const uint8_t *buf, int len) {
     return;
   }
   if (h->pairId != settings.pairId) return;
+  if (h->type == 'L' && len >= (int)sizeof(PktLevel)) {
+    const bool on = ((const PktLevel *)buf)->on != 0;
+    levelLastMs = millis();
+    if (on && !levelOn) Serial.println("live tilt on");
+    if (!on && levelOn) levelStop();
+    levelOn = on;
+    return;
+  }
   if (h->type == 'A') {
     for (auto &p : pending) if (p.used && p.seq == h->seq) p.used = false;
   } else if (h->type == 'C' && len >= (int)sizeof(PktConfig)) {
@@ -526,6 +605,7 @@ void loop() {
     if (btAdvertise) { btAdvertise = false; delay(200); BLEDevice::startAdvertising(); }
     if ((int32_t)(millis() - btOffAt) >= 0) { btShutDown(); statusSoonMs = millis() | 1; }
   }
+  btTiltPump();
   if (captureEventReady()) {
     ShotTimes st;
     captureTake(st);
@@ -537,6 +617,7 @@ void loop() {
   int n = radioReceive(buf, sizeof buf);
   if (n > 0) handlePacket(buf, n);
   pumpSend();
+  levelPump();
   const uint32_t every = millis() < STATUS_SETUP_FOR_MS ? STATUS_SETUP_MS : STATUS_EVERY_MS;
   if (millis() - lastStatusMs > every || (statusSoonMs && (int32_t)(millis() - statusSoonMs) >= 0)) {
     lastStatusMs = millis();

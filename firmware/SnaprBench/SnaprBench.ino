@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.2";
+static const char *FW = "0.5.4";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -338,6 +338,31 @@ static void pushStatus() {
   notifyText(chStatus, j);
 }
 
+// live tilt: LEVEL ON (the phone repeats it every few seconds while its tilt window is open) keeps the target sending its
+// lean and roll about 3 times a second; LEVEL OFF, or LEVEL_PHONE_MS without another ON, stops it
+static const uint32_t LEVEL_PHONE_MS = 12000;
+static bool levelOn = false;
+static uint32_t levelPhoneMs = 0, levelAskMs = 0, levelHeardMs = 0;
+static uint8_t levelOffs = 0;              // OFF packets still to send
+static void levelAsk(bool on) {
+  PktLevel l = {};
+  header(l.h, 'L', 0);
+  l.on = on ? 1 : 0;
+  radioSend(&l, sizeof l);
+  levelAskMs = millis();
+}
+static void levelPump() {
+  if (levelOn && millis() - levelPhoneMs > LEVEL_PHONE_MS) { levelOn = false; levelOffs = 4; }
+  if (levelOn) {
+    // until it answers: every 0.7 s; then every 3 s (the target stops by itself 10 s after the last one)
+    const bool heard = levelHeardMs && millis() - levelHeardMs < 1500;
+    if (millis() - levelAskMs > (heard ? 3000u : 700u) + (uint32_t)random(120)) levelAsk(true);
+  } else if (levelOffs && millis() - levelAskMs > 180u + (uint32_t)random(90)) {
+    levelOffs--;
+    levelAsk(false);
+  }
+}
+
 static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   if (len < (int)sizeof(PktHeader)) return;
   const PktHeader *h = (const PktHeader *)buf;
@@ -351,6 +376,14 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
     Serial.printf("target status: battery %u mV, lean %.2f, roll %.2f, %u shots, signal %.0f dBm\n", tgt.batteryMv,
                   tgt.leanCdeg / 100.0f, tgt.rollCdeg / 100.0f, tgt.shots, tgtRssi);
     pushStatus();
+  } else if (h->type == 'T' && len >= (int)sizeof(PktTilt)) {
+    const PktTilt *t = (const PktTilt *)buf;
+    levelHeardMs = millis() | 1;
+    if (!levelOn) { if (!levelOffs) levelOffs = 2; return; }     // it missed the OFF: say it again
+    char j[80];
+    snprintf(j, sizeof j, "{\"tl\":[%.2f,%.2f,%.1f,%u]}", t->leanCdeg / 100.0f, t->rollCdeg / 100.0f, t->swayTenthDeg / 10.0f, t->flags);
+    notifyText(chStatus, j);
+    Serial.printf("tilt now: lean %+.2f, roll %+.2f\n", t->leanCdeg / 100.0f, t->rollCdeg / 100.0f);
   } else if (h->type == 'P' && len >= (int)sizeof(PktPos)) {
     handlePos(*(const PktPos *)buf);
   } else if (h->type == 'A' && cfgPending && h->seq == cfgSeq) {
@@ -386,6 +419,7 @@ static void handleCommand(char *s) {
   if (!strcmp(word, "HELP")) {
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
     Serial.println("ZERO (frame is plumb now) | TIPPED (frame is tipped straight back now) | PAIR n (target and this box) | PAIR n BENCH (this box only) | STATUS | GPS | SYNC n | TEST");
+    Serial.println("LEVEL ON (the target sends its tilt 3 times a second; stops 12 s after the last ON) | LEVEL OFF");
     Serial.println("TARGET BT ON | TARGET BT OFF (the target box's Bluetooth, for a firmware update; off by itself after 10 min)");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
     Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the center, x right, y up; from a photo) | MICS OFF (back to w x h)");
@@ -440,6 +474,16 @@ static void handleCommand(char *s) {
     Serial.printf("crack %s here; sent to the target\n", down ? "DOWN" : "UP");
     if (captureRestBad()) Serial.printf("warning: the bench mic's level is too close to rest: turn its pot %s a little\n", down ? "down" : "up");
     pushStatus();
+  } else if (!strcmp(word, "LEVEL")) {
+    char on[8] = "";
+    sscanf(rest, " %7s", on);
+    for (char *p = on; *p; p++) *p = toupper(*p);
+    if (!strcmp(on, "ON")) {
+      levelPhoneMs = millis();
+      if (!levelOn) { levelOn = true; levelOffs = 0; levelHeardMs = 0; levelAsk(true); Serial.println("live tilt asked for"); }
+    } else if (!strcmp(on, "OFF")) {
+      if (levelOn) { levelOn = false; levelOffs = 4; levelAskMs = millis() - 1000; Serial.println("live tilt off"); }
+    } else Serial.println("LEVEL ON or LEVEL OFF");
   } else if (!strcmp(word, "TARGET")) {
     char what[8] = "", on[8] = "";
     sscanf(rest, " %7s %7s", what, on);
@@ -582,6 +626,7 @@ void loop() {
   int n = radioReceive(buf, sizeof buf);
   if (n > 0) handlePacket(buf, n, millis());
   cfgResend();
+  levelPump();
 
   static uint32_t lastStatus = 0;
   if (millis() - lastStatus > BLE_STATUS_MS) { lastStatus = millis(); pushStatus(); }

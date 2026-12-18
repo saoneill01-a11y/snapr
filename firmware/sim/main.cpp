@@ -51,6 +51,7 @@ struct Opts {
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
   double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
+  int level = 0;                 // --level: the phone asks for live tilt through the first shots, then stops it (1) or vanishes (2)
   double distMin = 0;            // --dist: keep running this many minutes after the shots and check the GPS distance
   double gpsCommonM = 2.0;       // GPS error both boxes share (same satellites, same air), meters, wanders over ~2 min
   double gpsOwnM = 0.6;          // each box's own GPS error (multipath, its antenna), meters, wanders over ~30 s
@@ -68,6 +69,7 @@ static void usage() {
          "  --loss P       chance each radio packet is lost, 0-1 (default 0)\n"
          "  --no-shared-pin  the S3 refuses a 2nd capture channel on mic 3's pin\n"
          "  --no-tilt      no tilt sensor fitted\n"
+         "  --level        live tilt (LEVEL ON) from 15 s to 40 s, shots included, then LEVEL OFF; --level-lost: no OFF\n"
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
          "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
@@ -241,6 +243,8 @@ int main(int argc, char **argv) {
     else if (a == "--mics") O.mics = true;
     else if (a == "--no-blip") sim::radioBlip = false;
     else if (a == "--busy") O.busyMs = next();
+    else if (a == "--level") O.level = 1;
+    else if (a == "--level-lost") O.level = 2;
     else if (a == "--dist") O.distMin = next();
     else if (a == "--gps-err") { O.gpsCommonM = next(); O.gpsOwnM = next(); }
     else if (a == "-v") O.verbose = true;
@@ -305,6 +309,10 @@ int main(int argc, char **argv) {
   sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
   if (O.busyMs > 0) for (int64_t b = 19 * S; b < t; b += (int64_t)(O.busyMs * MS))
     sim::at(b, &T, [] { tgt::Serial.simFeed("status\n"); });
+  if (O.level) {
+    for (int k = 15; k < 40; k += 4) sim::at(k * S, &B, [] { sim::phoneWrite(CMD, "LEVEL ON"); });   // last one at 39 s
+    if (O.level == 1) sim::at(40 * S, &B, [] { sim::phoneWrite(CMD, "LEVEL OFF"); });
+  }
   const int64_t syncAt = t + 7 * S;
   sim::at(t + 6 * S, &B, [] { sim::phoneWrite(CMD, "STATUS"); });
   sim::at(syncAt, &B, [] { sim::phoneWrite(CMD, "SYNC 0"); });
@@ -393,6 +401,28 @@ int main(int argc, char **argv) {
     num(ts, "mics", mics);
     if (lround(mics) != (O.mics ? 1 : 0)) fail("target status says mics %.0f, expected %d", mics, O.mics ? 1 : 0);
     printf("target status on the phone: %s\n", ts.c_str());
+  }
+  if (O.level) {   // live tilt: often enough, right, and quiet again afterwards
+    int n = 0, wrong = 0;
+    int64_t first = 0, last = 0, gap = 0, statusAfter = 0, talk = 0;
+    for (auto &nt : sim::phoneNotes) {
+      size_t k = nt.uuid == STATUS ? nt.value.find("{\"tl\":[") : std::string::npos;
+      if (k == std::string::npos) continue;
+      if (fabs(atof(nt.value.c_str() + k + 7) - O.leanDeg) > 0.02) wrong++;
+      if (!first) first = nt.ns; else if (nt.ns - last > gap) gap = nt.ns - last;
+      last = nt.ns;
+      n++;
+    }
+    for (auto &l : T.log) if (l.second.find("live tilt off") != std::string::npos) talk = l.first;
+    for (auto &l : B.log) if (!statusAfter && talk && l.first > talk && l.second.find("target status:") != std::string::npos) statusAfter = l.first;
+    const double secs = (40 * S - first) / 1e9, mustStop = O.level == 1 ? 43 : 63;
+    printf("live tilt: %d readings, first %.2f s after asking, %.1f a second, longest gap %.2f s; target quiet at %.1f s, normal report %.1f s later\n",
+           n, (first - 15 * S) / 1e9, n / secs, gap / 1e9, talk / 1e9, (statusAfter - talk) / 1e9);
+    if (n / secs < (O.loss > 0 ? 1.5 : 2.2)) fail("live tilt: only %.1f readings a second", n / secs);
+    if (first - 15 * S > 3 * S) fail("live tilt: took %.1f s to start", (first - 15 * S) / 1e9);
+    if (wrong) fail("live tilt: %d wrong readings", wrong);
+    if (!talk || talk > mustStop * S) fail("live tilt: the target was still talking at %.0f s", mustStop);
+    if (!statusAfter || statusAfter - talk > 3 * S) { if (O.loss == 0) fail("live tilt: no normal report after it stopped"); }
   }
   if (O.distMin > 0) {   // the GPS distance in the last status the phone got
     std::string gd = lastStatus.find("\"gd\":{") != std::string::npos ? lastStatus.substr(lastStatus.find("\"gd\":{")) : "";

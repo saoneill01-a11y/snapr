@@ -8,8 +8,8 @@ static const uint8_t PKT_VERSION = 1;
 #pragma pack(push, 1)
 struct PktHeader {
   uint8_t magic, version;
-  char type;            // 'H' hit, 'S' status, 'P' position (target -> bench); 'A' ack, 'C' config, 'M' mic positions,
-                        // 'N' new pair number (bench -> target)
+  char type;            // 'H' hit, 'S' status, 'P' position, 'T' live tilt (target -> bench); 'A' ack, 'C' config,
+                        // 'M' mic positions, 'N' new pair number, 'L' live tilt on/off (bench -> target)
   uint16_t pairId;
   uint16_t seq;
 };
@@ -71,6 +71,19 @@ struct PktPair {
   PktHeader h;
   uint16_t newPair;             // 1-65535
 };
+// live tilt while the frame is being plumbed (0.5.3). The bench box asks with 'L' and keeps asking; the target answers with a
+// 'T' every LEVEL_EVERY_MS and stops by itself LEVEL_HOLD_MS after the last 'L', so it can't get stuck talking. Not acked.
+struct PktLevel {
+  PktHeader h;
+  uint8_t on;                   // 1 keep sending the tilt; 0 stop now
+};
+struct PktTilt {
+  PktHeader h;
+  int16_t leanCdeg, rollCdeg;   // 0.01 deg
+  uint8_t swayTenthDeg;
+  uint8_t flags;                // bit0 tilt sensor found, bit1 tilt zeroed
+};
+static const uint32_t LEVEL_EVERY_MS = 350, LEVEL_HOLD_MS = 10000;
 // the target's GPS position, minute by minute (Dec 13): sent 0.3 s after each status; not acked (the next one
 // repeats the same minutes). Newest minute first.
 struct PktPosMin {

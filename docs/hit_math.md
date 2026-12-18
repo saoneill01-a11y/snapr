@@ -95,3 +95,21 @@ Misses off a corner (up and right) come out about half as bad. A 3-4 ft frame is
 5. **The loud vs quiet crack delay** came out small (0.04 in), but it is a guess. Measure it on the bench (step 2).
 6. **Misses far out get rough fast**, and worse at long range. The distance-limit setting (ignore anything more than
    ~5 ft off) covers it.
+
+## How big can the frame be? (Dec 17, 2026, `docs/sim/big_frames.py`)
+Simulated, hits spread over the whole frame, mics placed within 1.5 mm, frame plumb, .308 at 100 yd. 95 % of shots within:
+
+| Frame | No wind | 5 mph side wind | 10 mph side wind |
+|---|---|---|---|
+| 2 x 3 ft | 0.16 in | 0.25 in | 0.4 in |
+| 4 x 4 ft | 0.2 in | 0.35 in | 0.6 in |
+| 6 x 6 ft | 0.25 in | 0.5 in | 0.9 in |
+| 8 x 8 ft | 0.3 in | 0.7 in | 1.2 in |
+| 10 x 10 ft | 0.4 in | 0.8 in | 1.5 in |
+
+- **Wind is the limit, and the program doesn't know about it yet:** the crack rides the wind on its way to the mics. A steady
+  wind shifts every hit about the same way (2 x 3 ft: ~0.25 in at 10 mph; 10 x 10 ft: ~1 in), so groups keep their size; gusts
+  open them up. A wind setting would take most of it out.
+- **The program waits 8 ms for the last mic** (`EVENT_WINDOW_US`). That covers frames up to about 6 x 6 ft. On 10 x 10 ft a hit
+  near a corner needs ~12 ms: about 1 hit in 10 would be worked out from 3 mics and the 4th marked as missed. 14 ms fixes it.
+- The distance limit must be raised (half the frame's diagonal: 7 ft+ for 10 x 10), and the mic cables need to be longer.

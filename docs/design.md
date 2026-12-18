@@ -276,6 +276,16 @@ wall at z 0, lid on top (z 30.5-33). Both parts print flat (box on its back, ope
     from the guide's picture (lid facing out to the shooter's right, antenna downrange; fine there), so a 3.5 deg tip back read as lean -0.2, roll 3.5. Now the target learns it: zero it plumb, tip the frame
     straight back (a 1 in book under both front legs), `TIPPED` (Range Book: Frame is tipped back now). Works for any
     turn, kept in flash, needed once. Sums in `tilt_math.h`, checked by `test/tilt_test.cpp`.
+  - **Live tilt (Sean, Dec 17, fw 0.5.3):** Range Book's Tilt sensor pop-up shows lean and roll about 3 times a second
+    while plumbing the frame. The phone repeats `LEVEL ON` every 4 s, the bench box passes it on ('L'), the target sends
+    'T' packets and stops by itself when the asking stops (pop-up closed, phone gone), then sends one normal status.
+    Simulator: `--level`, `--level-lost`: shots during it are still reported.
+  - **Live tilt at the target (Sean's idea, Dec 17, fw 0.5.4):** the phone connects straight to the target box, because the
+    bench box's Bluetooth doesn't reach downrange. The box's Bluetooth is on for 2 min after it's switched on and stays on
+    while a phone is connected (and 2 min after). Characteristic `bac90008-...`: write `ON`, `OFF`, `ZERO` or `TIPPED`; it
+    notifies `{"tl":[lean,roll,sway,flags]}` 5 times a second, `{"zero":1}` and `{"tipped":1}` (0 = didn't work). Quiet
+    again as soon as the phone leaves. The way through the bench box (0.5.3) stays, for boxes close together.
+    Simulator: in `--ota`.
   - **Wind sway (Sean asked Dec 8):** read the MPU-6050 continuously (~500 Hz; it can do 1 kHz) and keep the tilt
     at the exact moment of each crack. Use its gyro too (complementary filter): the accelerometer alone reads swing
     as tilt, the gyro alone drifts; together ~0.1-0.2 deg while moving. The gyro also sees left-right twist in the
