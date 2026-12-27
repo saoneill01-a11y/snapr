@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.4";
+static const char *FW = "0.5.5";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -128,7 +128,7 @@ static void handleShot(const ShotTimes &st) {
 
 // ---------------------------------------------------------------- hits from the target
 static const int KEEP = 100;                 // hits kept for SYNC after a reconnect
-static char kept[KEEP][240];
+static char kept[KEEP][280];
 static uint32_t keptN[KEEP];
 static uint32_t hitCount = 0;
 static struct { uint16_t seq; uint32_t ms; } recent[16];
@@ -167,9 +167,9 @@ static void handleHit(const PktHit &p, uint32_t rxMs) {
   int o = 0;
   for (int i = 0; i < 4; i++) {
     if (p.dtQuarterUs[i] == 0xFFFF) o += snprintf(dt + o, sizeof dt - o, "%snull", i ? "," : "");
-    else o += snprintf(dt + o, sizeof dt - o, "%s%.2f", i ? "," : "", p.dtQuarterUs[i] / 4.0f);
+    else o += snprintf(dt + o, sizeof dt - o, "%s%.1f", i ? "," : "", p.dtQuarterUs[i] / 4.0f);
   }
-  char j[240];
+  char j[280];
   int k = snprintf(j, sizeof j,
                    "{\"n\":%lu,\"x\":%d,\"y\":%d,\"m\":%u,\"f\":%.1f,\"bad\":%d,\"m3\":%d,\"ln\":%.2f,\"rl\":%.2f,"
                    "\"sw\":%.1f,\"dt\":[%s],\"pw\":%u",
@@ -178,6 +178,8 @@ static void handleHit(const PktHit &p, uint32_t rxMs) {
                    p.pulseUs);
   if (tofUs >= 0) k += snprintf(j + k, sizeof j - k, ",\"tof\":%ld,\"s\":%lu", tofUs, (unsigned long)lastShot.n);
   else if (agoMs >= 0) k += snprintf(j + k, sizeof j - k, ",\"ago\":%ld,\"s\":%lu", agoMs, (unsigned long)lastShot.n);
+  // when it crossed, UTC microseconds of the day: Range Book times it against every bench shot, not only the latest (0.5.5)
+  if (gpsHit) k += snprintf(j + k, sizeof j - k, ",\"u\":%lu%06lu", (unsigned long)p.utcSecOfDay, (unsigned long)p.usIntoSec);
   snprintf(j + k, sizeof j - k, ",\"b\":\"%s\"}", bootId);
   int slot = (n - 1) % KEEP;
   strncpy(kept[slot], j, sizeof kept[slot]);
