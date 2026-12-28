@@ -27,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.5";
+static const char *FW = "0.5.6";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -161,11 +161,28 @@ static uint32_t statusSoonMs = 0;      // send a status early, at this time (0 =
 // One at a time because the radio can't listen while it sends: a packet sent while the bench is acking the last
 // one would drown the ack (found by the shot simulator, firmware/sim).
 // On a busy range most bangs are other people's (Dec 27: two of three). Likely bullets (good fit, on the frame) go first,
-// with their 3 tries; the others (low) go once, only when nothing else is waiting, and are dropped if there's no room.
+// with their 3 tries; the others (low) go only when nothing else is waiting, and are dropped if there's no room.
 struct Pending { uint8_t buf[64]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; bool low; uint32_t atMs; };
 static Pending pending[8];
 static uint32_t lastSendMs = 0, lastAckMs = 0;
 static bool lastLow = false;                      // the last one sent was an unlikely one: the bench is answering it
+
+// A stuck radio (see config.h): count packets that got no answer, start over when anything comes from the bench.
+static uint8_t radioMissed = 0, radioFixes = 0;
+static bool statusAnswered = false;               // this bench box answers statuses (bench 0.5.7 and newer)
+static uint16_t statusSeq = 0;
+static uint32_t statusDueMs = 0, radioFixAt = 0, radioFixWait = RADIO_FIX_MIN_MS;
+static void radioHeard() { radioMissed = 0; radioFixWait = RADIO_FIX_MIN_MS; }
+static void radioWatch() {
+  if (statusDueMs && (int32_t)(millis() - statusDueMs) >= 0) { statusDueMs = 0; if (statusAnswered) radioMissed++; }
+  if (radioMissed < RADIO_MISSES || (radioFixAt && millis() - radioFixAt < radioFixWait)) return;
+  if (radioFixAt) radioFixWait = radioFixWait * 2 < RADIO_FIX_MAX_MS ? radioFixWait * 2 : RADIO_FIX_MAX_MS;
+  radioFixAt = millis() | 1;
+  radioMissed = 0;
+  if (radioFixes < 255) radioFixes++;
+  bool ok = radioRestart();
+  Serial.printf("radio: no answer from the bench, restarted our radio (%s)\n", ok ? "ok" : "it did not start");
+}
 
 static void pumpSend() {
   if (lastAckMs && millis() - lastAckMs < ACK_HOLD_MS) return;   // the bench said settings come right behind its ack
@@ -175,15 +192,20 @@ static void pumpSend() {
     if (!p.used) continue;
     if (p.low) {
       if (millis() - p.atMs > LOW_KEEP_MS) { p.used = false; continue; }
-      if (!low || (int16_t)(p.seq - low->seq) > 0) low = &p;
+      if (!low || p.tries < low->tries || (p.tries == low->tries && (int16_t)(p.seq - low->seq) > 0)) low = &p;
       continue;
     }
     if (p.tries > 0 && (int32_t)(millis() - p.dueMs) < 0) return;   // this one is out there, waiting for its ack
-    if (p.tries >= SEND_TRIES) { p.used = false; Serial.printf("radio: no ack for packet %u\n", p.seq); continue; }
+    if (p.tries >= SEND_TRIES) { p.used = false; radioMissed++; Serial.printf("radio: no ack for packet %u\n", p.seq); continue; }
     if (!next || p.tries < next->tries || (p.tries == next->tries && (int16_t)(p.seq - next->seq) > 0)) next = &p;
   }
   if (!next) {
-    if (low && millis() - lastSendMs > LOW_GAP_MS) { low->used = false; radioSend(low->buf, low->len); lastSendMs = millis(); lastLow = true; }
+    if (low && millis() - lastSendMs > LOW_GAP_MS) {
+      if (++low->tries >= LOW_TRIES) low->used = false;    // its last try
+      radioSend(low->buf, low->len);
+      lastSendMs = millis();
+      lastLow = true;
+    }
     return;
   }
   if (lastLow && millis() - lastSendMs < ACK_WAIT_MS) return;   // sending now would drown the bench's ack, and ours in it
@@ -192,6 +214,13 @@ static void pumpSend() {
   lastLow = false;
   next->tries++;
   next->dueMs = millis() + 130 + random(130);     // the ack comes within ~70 ms
+}
+
+// the bench may be answering us right now: a status or position can wait those few ms
+static bool airFree() {
+  if (lastSendMs && millis() - lastSendMs < ACK_WAIT_MS) return false;
+  for (auto &p : pending) if (p.used && !p.low && p.tries > 0 && (int32_t)(millis() - p.dueMs) < 0) return false;
+  return true;
 }
 
 static void queueSend(const void *pkt, uint8_t len, uint16_t s, bool low = false) {
@@ -372,7 +401,12 @@ static void sendStatus() {
   unsigned v[3] = {0, 0, 0};
   sscanf(FW, "%u.%u.%u", &v[0], &v[1], &v[2]);
   for (int i = 0; i < 3; i++) s.fw[i] = (uint8_t)v[i];
+  s.radioFix = radioFixes;
+  statusSeq = s.h.seq;
+  statusDueMs = (millis() + 1000) | 1;
   radioSend(&s, sizeof s);   // no resend: another comes later
+  lastSendMs = millis();     // the bench answers it: hold the next hit a moment, or it drowns the answer
+  lastLow = true;
   posDueMs = millis() + 300; // then the position (the bench is busy with Bluetooth for a moment)
 }
 
@@ -460,6 +494,7 @@ static void handlePacket(const uint8_t *buf, int len) {
     return;
   }
   if (h->pairId != settings.pairId) return;
+  radioHeard();
   if (h->type == 'L' && len >= (int)sizeof(PktLevel)) {
     const bool on = ((const PktLevel *)buf)->on != 0;
     levelLastMs = millis();
@@ -470,6 +505,7 @@ static void handlePacket(const uint8_t *buf, int len) {
   }
   if (h->type == 'A') {
     if (len > (int)sizeof(PktAck) && buf[sizeof(PktAck)]) lastAckMs = millis() | 1;   // settings are right behind it: listen
+    if (statusSeq && h->seq == statusSeq) { statusAnswered = true; statusDueMs = 0; }
     for (auto &p : pending) if (p.used && p.seq == h->seq) p.used = false;
   } else if (h->type == 'C' && len >= (int)sizeof(PktConfig)) {
     const PktConfig *c = (const PktConfig *)buf;
@@ -585,7 +621,7 @@ static void command(String s) {
   else if (s == "zero") Serial.println(tiltZero() ? "tilt zeroed: this is plumb" : "no tilt sensor");
   else if (s == "tipped") Serial.println(tiltTipped() ? "learned which way the box faces" : "not learned: zero it plumb first, then tip it back 2 to 25 degrees");
   else if (sscanf(s.c_str(), "test %f %f", &a, &b) == 2) selfTest(a, b);
-  else if (s == "status") { sendStatus(); Serial.println("status sent"); }
+  else if (s == "status") { statusSoonMs = millis() | 1; Serial.println("status sent"); }
   else if (s.length()) Serial.println("? type help");
 }
 
@@ -645,14 +681,15 @@ void loop() {
   int n = radioReceive(buf, sizeof buf);
   if (n > 0) handlePacket(buf, n);
   pumpSend();
+  radioWatch();
   levelPump();
   const uint32_t every = millis() < STATUS_SETUP_FOR_MS ? STATUS_SETUP_MS : STATUS_EVERY_MS;
-  if (millis() - lastStatusMs > every || (statusSoonMs && (int32_t)(millis() - statusSoonMs) >= 0)) {
+  if ((millis() - lastStatusMs > every || (statusSoonMs && (int32_t)(millis() - statusSoonMs) >= 0)) && airFree()) {
     lastStatusMs = millis();
     statusSoonMs = 0;
     sendStatus();
   }
-  if (posDueMs && (int32_t)(millis() - posDueMs) >= 0) { posDueMs = 0; sendPos(); }
+  if (posDueMs && (int32_t)(millis() - posDueMs) >= 0 && airFree()) { posDueMs = 0; sendPos(); }
   static String line;
   while (Serial.available()) {
     char c = Serial.read();

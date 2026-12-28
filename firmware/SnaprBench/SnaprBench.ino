@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.6";
+static const char *FW = "0.5.7";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -141,6 +141,19 @@ static bool seenBefore(uint16_t seq) {
   return false;
 }
 
+// A stuck radio (Dec 27: the target heard nothing from this box until both were restarted). Two signs that it may be ours:
+// the target keeps repeating hits we've answered, or settings get no answer although we hear the target.
+static uint8_t radioFixes = 0;
+static uint32_t radioFixAt = 0;
+static bool radioFix(const char *why) {
+  if (radioFixAt && millis() - radioFixAt < 30000) return false;
+  radioFixAt = millis() | 1;
+  if (radioFixes < 255) radioFixes++;
+  bool ok = radioRestart();
+  Serial.printf("radio: %s, restarted our radio (%s)\n", why, ok ? "ok" : "it did not start");
+  return true;
+}
+
 static bool cfgWaiting();
 static void ack(uint16_t seq) {
   struct __attribute__((packed)) { PktAck a; uint8_t more; } a;   // more = 1: settings come right behind this ack (older targets skip it)
@@ -154,7 +167,13 @@ static void cfgAfterAck();
 static void handleHit(const PktHit &p, uint32_t rxMs) {
   ack(p.h.seq);
   cfgAfterAck();
-  if (seenBefore(p.h.seq)) return;           // a resend of one we already have (our ack got lost)
+  static uint8_t repeats = 0, deafRun = 0;   // repeats of this hit; hits in a row repeated 4 times (it takes our answer 1-2)
+  if (seenBefore(p.h.seq)) {                 // a resend of one we already have (our ack got lost)
+    if (++repeats == 3 && ++deafRun >= 2) { deafRun = 0; radioFix("the target isn't hearing our answers"); }
+    return;
+  }
+  if (repeats < 3) deafRun = 0;
+  repeats = 0;
   uint32_t n = ++hitCount;
   // which bench shot it belongs to, and the time of flight
   long tofUs = -1;
@@ -275,6 +294,9 @@ static size_t cfgLen = 0;
 static_assert(sizeof(PktConfig) <= sizeof(cfgBuf) && sizeof(PktMics) <= sizeof(cfgBuf), "cfgBuf too small");
 static bool cfgPending = false;
 static uint8_t cfgTries = 0;
+static bool cfgLate = false;    // the phone was told "no answer", but plain settings still go when we next hear the target
+static uint32_t cfgLateMs = 0;
+static bool cfgFixed = false;   // our radio was restarted for these settings
 static uint32_t cfgDueMs = 0;
 static uint16_t cfgSeq = 0;
 
@@ -292,14 +314,22 @@ static void cfgSendPkt(PktHeader *hdr, size_t len, char type) {
   radioSend(cfgBuf, cfgLen);
   cfgPending = true;
   cfgTries = 1;
+  cfgFixed = cfgLate = false;
   cfgDueMs = millis() + 800;
 }
 static void cfgSend() { cfgSendPkt(&cfgOut.h, sizeof cfgOut, 'C'); }
 
 static void cfgResend() {
+  if (cfgLate) { if (millis() - cfgLateMs > 600000) cfgPending = cfgLate = false; return; }
   if (!cfgPending || (int32_t)(millis() - cfgDueMs) < 0) return;
+  if (cfgTries >= 5 && !cfgFixed && tgtAtMs && radioFix("no answer to the settings")) { cfgFixed = true; cfgTries = 0; }   // and try them again
   if (cfgTries >= 5) {
-    cfgPending = false;
+    // sizes, speed, limit and mic positions still go when the target is next heard. Not a zero, a pair number or the other
+    // commands: those must not happen later, when nobody expects them.
+    const char type = ((PktHeader *)cfgBuf)->type;
+    cfgLate = type == 'M' || (type == 'C' && ((PktConfig *)cfgBuf)->command == 0);
+    cfgLateMs = millis();
+    cfgPending = cfgLate;
     Serial.println("target didn't answer the settings");
     notifyText(chStatus, "{\"cfg\":\"no answer\"}");
     return;
@@ -329,6 +359,7 @@ static void pushStatus() {
                    "\"b\":\"%s\",\"crack\":\"%s\"",
                    batteryMv(), g.fix ? 1 : 0, g.sats, pairId, (unsigned long)shotCount, (unsigned long)hitCount,
                    captureRestBad() ? 1 : 0, FW, bootId, captureDown() ? "down" : "up");
+  k += snprintf(j + k, sizeof j - k, ",\"rr\":%u", radioFixes);
   if (tgtAtMs) {
     k += snprintf(j + k, sizeof j - k,
                   ",\"t\":{\"age\":%lu,\"rssi\":%.0f,\"bat\":%u,\"ln\":%.2f,\"rl\":%.2f,\"sw\":%.1f,\"tilt\":%u,"
@@ -340,7 +371,7 @@ static void pushStatus() {
                   tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0);
     if (tgt.fw[0] | tgt.fw[1] | tgt.fw[2])
       k += snprintf(j + k, sizeof j - k, ",\"fw\":\"%u.%u.%u\",\"bt\":%d", tgt.fw[0], tgt.fw[1], tgt.fw[2], (tgt.flags & 16) ? 1 : 0);
-    k += snprintf(j + k, sizeof j - k, "}");
+    k += snprintf(j + k, sizeof j - k, ",\"rr\":%u}", tgt.radioFix);
   }
   {
     Dist d = distance();
@@ -386,6 +417,8 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != pairId) return;
   if (h->type == 'H' && len >= (int)sizeof(PktHit)) handleHit(*(const PktHit *)buf, rxMs);
   else if (h->type == 'S' && len >= PKT_STATUS_OLD) {
+    ack(h->seq);                               // so the target knows it's being heard (0.5.7)
+    cfgAfterAck();
     memset(&tgt, 0, sizeof tgt);
     memcpy(&tgt, buf, len < (int)sizeof tgt ? len : sizeof tgt);
     tgtAtMs = millis();
@@ -404,7 +437,7 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   } else if (h->type == 'P' && len >= (int)sizeof(PktPos)) {
     handlePos(*(const PktPos *)buf);
   } else if (h->type == 'A' && cfgPending && h->seq == cfgSeq) {
-    cfgPending = false;
+    cfgPending = cfgLate = false;
     Serial.println("target took the settings");
     const bool newPair = ((PktHeader *)cfgBuf)->type == 'N';
     if (newPair) setPair(((PktPair *)cfgBuf)->newPair);

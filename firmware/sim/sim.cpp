@@ -227,9 +227,12 @@ double sim::loraAirtimeNs(const ConfigLoRa_t &c, size_t len) {
 
 static std::map<sim::Board *, std::vector<std::pair<int64_t, int64_t>>> txLog;
 
+int64_t stuckFixedNs = 0;
 int SX1262::begin(const ConfigLoRa_t &c) {
   board = sim::cur;
   board->radio = this;
+  if (rxStuck || txStuck) stuckFixedNs = sim::nowNs;
+  rxStuck = txStuck = false;
   cfg = c;
   return RADIOLIB_ERR_NONE;
 }
@@ -245,7 +248,7 @@ int SX1262::transmit(const uint8_t *data, size_t len) {
   std::vector<uint8_t> pkt(data, data + len);
   for (sim::Board *o : sim::boardsRef()) {
     if (o == board || !o->radio) continue;
-    bool lost = sim::uniform(0, 1) < sim::radioLoss;
+    bool lost = sim::uniform(0, 1) < sim::radioLoss || txStuck || o->radio->rxStuck;
     ConfigLoRa_t mine = cfg;
     sim::Board *from = board;
     sim::at(end, o, [o, pkt, start, end, lost, mine, from] {

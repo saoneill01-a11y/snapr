@@ -39,9 +39,14 @@ static const uint32_t LOCKOUT_SHORT_MS = 12;
 static const uint32_t ALL_HEARD_US = 1500;      // all 4 mics have fired: this long after the last one is enough (pulse lengths)
 static const float LIKELY_MARGIN_MM = 100;      // a likely bullet: good fit, and no farther than this outside the mics
 static const uint32_t LOW_GAP_MS = 180;         // after sending anything, leave the bench this long to talk before an unlikely one
+// Nothing back from the bench for this many packets in a row (hits after all their tries, and statuses once the bench has
+// shown it answers those): restart our own radio. Then wait longer each time, in case the bench is simply off.
+static const uint8_t RADIO_MISSES = 3;
+static const uint32_t RADIO_FIX_MIN_MS = 30000, RADIO_FIX_MAX_MS = 600000;
 static const uint8_t SEND_TRIES = 5;            // a likely bullet is sent this often until the bench says it got it
 static const uint32_t ACK_WAIT_MS = 70;         // the bench answers a packet within this
 static const uint32_t ACK_HOLD_MS = 70;         // after an ack, leave the bench room to send settings
+static const uint8_t LOW_TRIES = 3;
 static const uint32_t LOW_KEEP_MS = 3000;       // an unlikely one that couldn't be sent by then is dropped
 static const float CRACK_MAX_PULSE_US = 400;    // a crack's comparator pulse is short; a blast's is long (TUNE)
 static const float RMS_MAX_US = 15;             // a 4-mic fit worse than this is flagged "bad fit" (TUNE)

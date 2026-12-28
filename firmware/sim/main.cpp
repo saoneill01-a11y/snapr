@@ -51,6 +51,7 @@ struct Opts {
   bool ota = false;              // --ota: firmware updates instead of shots (ota_test.cpp)
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
+  int stuck = 0;                 // --stuck-target / --stuck-bench: 40 s in, the target's radio goes deaf (1) / the bench's stops sending (2)
   double others = 0;             // --others N: other shooters' muzzle blasts at the target, N a second (a busy range)
   double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
   int level = 0;                 // --level: the phone asks for live tilt through the first shots, then stops it (1) or vanishes (2)
@@ -75,6 +76,7 @@ static void usage() {
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
          "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
+         "  --stuck-target / --stuck-bench   40 s in, the target's radio goes deaf / the bench's stops sending: they must fix it themselves\n"
          "  --others N     a busy range: N other shooters' choppy muzzle blasts a second; counts how many of ours get through\n"
          "  --busy MS      the target sends a status every MS ms during the shots, so some land as it sends\n"
          "  --ota          try firmware updates on both boxes instead of shooting (good, broken off, wrong file ...)\n"
@@ -240,6 +242,7 @@ static bool num(const std::string &j, const char *key, double &out) {
   return true;
 }
 
+extern int64_t stuckFixedNs;
 int otaTest(sim::Board &T, sim::Board &B, bool restart);   // ota_test.cpp
 
 int main(int argc, char **argv) {
@@ -261,6 +264,8 @@ int main(int argc, char **argv) {
     else if (a == "--ota-restart") O.ota = O.restart = true;
     else if (a == "--mics") O.mics = true;
     else if (a == "--no-blip") sim::radioBlip = false;
+    else if (a == "--stuck-target") O.stuck = 1;
+    else if (a == "--stuck-bench") O.stuck = 2;
     else if (a == "--others") O.others = next();
     else if (a == "--busy") O.busyMs = next();
     else if (a == "--level") O.level = 1;
@@ -327,6 +332,10 @@ int main(int argc, char **argv) {
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
   sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
+  if (O.stuck) {
+    sim::at(40 * S, &T, [] { if (O.stuck == 1) T.radio->rxStuck = true; else B.radio->txStuck = true; });
+    sim::at(41 * S, &B, [] { sim::phoneWrite(CMD, "SET limit=8"); });
+  }
   if (O.others > 0) {
     for (double b = 18e9; b < t; b += -log(sim::uniform(1e-9, 1)) / O.others * 1e9) sim::at((int64_t)b, &T, [b] { otherBlast(b, &T); });
     for (int64_t b = 30 * S; b < t; b += 20 * S) sim::at(b, &B, [] { sim::phoneWrite(CMD, "SET limit=8"); });
@@ -401,6 +410,20 @@ int main(int argc, char **argv) {
            O.others, got, want, 100.0 * got / want, q(.5), q(.9), all, answered, asked);
     fflush(stdout);
     _Exit(0);
+  }
+
+  {
+    int tf = 0, bf = 0;
+    for (auto &l : T.log) tf += l.second.find("restarted our radio") != std::string::npos;
+    for (auto &l : B.log) bf += l.second.find("restarted our radio") != std::string::npos;
+    printf("radio restarts: target %d, bench %d%s\n", tf, bf, O.stuck ? "" : " (none needed)");
+    if (O.stuck) {
+      if (!stuckFixedNs) fail("the stuck radio was never restarted");
+      else printf("stuck at 40 s, working again after %.1f s\n", stuckFixedNs / 1e9 - 40);
+      bool ans = false;
+      for (auto &nt : sim::phoneNotes) ans |= nt.uuid == STATUS && nt.ns > 41 * S && nt.value.find("\"cfg\":\"ok\"") != std::string::npos;
+      if (!ans) fail("the settings sent while it was stuck were never answered");
+    } else if (O.loss == 0 && tf + bf) fail("a radio was restarted for nothing");
   }
 
   printf("\n shot | truth x, y (in)  | SNAPR x, y (in)   | error (in) | time of flight: truth / SNAPR (us) | note\n");

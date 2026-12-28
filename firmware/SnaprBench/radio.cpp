@@ -52,6 +52,19 @@ bool radioBegin() {
   return true;
 }
 
+// On the first day at the range (Dec 27) one box couldn't be reached until both were switched off and on. Each program now
+// does this by itself when its packets go unanswered: front end off, then everything started fresh (begin() resets the SX1262).
+bool radioRestart() {
+  up = false;
+  digitalWrite(PIN_FEM_CSD, LOW);
+  digitalWrite(PIN_FEM_POWER, LOW);
+  delay(20);
+  rxFlag = false;
+  bool ok = radioBegin();
+  if (radioSentHook) radioSentHook();             // the switching can put a blip on the mics, like the end of a packet
+  return ok;
+}
+
 bool radioSend(const void *pkt, size_t len) {
   if (!up) return false;
   int st = radio.transmit((const uint8_t *)pkt, len);

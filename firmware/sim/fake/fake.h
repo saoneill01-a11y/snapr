@@ -159,6 +159,7 @@ class Module { public: Module(int, int, int, int) {} };
 class SX1262 {
  public:
   SX1262(Module *) {}
+  bool rxStuck = false, txStuck = false;   // --stuck: hears nothing / its packets don't go out, until started again
   RadioLibTCXOVoltage_t tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V6;
   int begin(const ConfigLoRa_t &cfg);
   int setDio2AsRfSwitch(bool) { return RADIOLIB_ERR_NONE; }

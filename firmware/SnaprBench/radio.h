@@ -43,8 +43,9 @@ struct PktStatus {
   uint32_t uptimeS;
   int8_t chipTempC;
   uint8_t fw[3];        // the target's firmware version, e.g. 0, 5, 0 (added Dec 15; older targets send the packet without it)
+  uint8_t radioFix;     // times the target restarted its own radio since power-on (0.5.6)
 };
-static const int PKT_STATUS_OLD = sizeof(PktStatus) - 3;   // a status without fw
+static const int PKT_STATUS_OLD = sizeof(PktStatus) - 4;   // a status without fw
 struct PktAck {
   PktHeader h;          // seq = the packet being acknowledged
 };
@@ -101,6 +102,7 @@ struct PktPos {
 #pragma pack(pop)
 
 bool radioBegin();
+bool radioRestart();                                  // switch the radio and its front end off and on again
 extern void (*radioSentHook)();                       // called the moment a packet has gone out (nullptr = none)
 bool radioSend(const void *pkt, size_t len);          // transmit now, then back to listening
 int radioReceive(uint8_t *buf, size_t maxLen);        // a packet waiting? returns its length, else 0
