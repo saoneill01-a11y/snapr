@@ -27,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.4";
+static const char *FW = "0.5.5";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -160,35 +160,52 @@ static uint32_t statusSoonMs = 0;      // send a status early, at this time (0 =
 // send queue: hits go one at a time and each goes again until the bench says it got it (3 tries).
 // One at a time because the radio can't listen while it sends: a packet sent while the bench is acking the last
 // one would drown the ack (found by the shot simulator, firmware/sim).
-struct Pending { uint8_t buf[64]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; };
-static Pending pending[4];
+// On a busy range most bangs are other people's (Dec 27: two of three). Likely bullets (good fit, on the frame) go first,
+// with their 3 tries; the others (low) go once, only when nothing else is waiting, and are dropped if there's no room.
+struct Pending { uint8_t buf[64]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; bool low; uint32_t atMs; };
+static Pending pending[8];
+static uint32_t lastSendMs = 0, lastAckMs = 0;
+static bool lastLow = false;                      // the last one sent was an unlikely one: the bench is answering it
 
 static void pumpSend() {
-  Pending *oldest = nullptr;
+  if (lastAckMs && millis() - lastAckMs < ACK_HOLD_MS) return;   // the bench said settings come right behind its ack
+  // likely bullets: the ones tried least first, and of those the newest, so a fresh shot isn't stuck behind old bangs
+  Pending *next = nullptr, *low = nullptr;
   for (auto &p : pending) {
     if (!p.used) continue;
-    if (p.tries > 0) {                                   // this one is out there, waiting for its ack
-      if ((int32_t)(millis() - p.dueMs) < 0) return;
-      if (p.tries >= 3) { p.used = false; Serial.printf("radio: no ack for packet %u\n", p.seq); continue; }
-      radioSend(p.buf, p.len);
-      p.tries++;
-      p.dueMs = millis() + 300 + random(300);
-      return;
+    if (p.low) {
+      if (millis() - p.atMs > LOW_KEEP_MS) { p.used = false; continue; }
+      if (!low || (int16_t)(p.seq - low->seq) > 0) low = &p;
+      continue;
     }
-    if (!oldest || (int16_t)(p.seq - oldest->seq) < 0) oldest = &p;
+    if (p.tries > 0 && (int32_t)(millis() - p.dueMs) < 0) return;   // this one is out there, waiting for its ack
+    if (p.tries >= SEND_TRIES) { p.used = false; Serial.printf("radio: no ack for packet %u\n", p.seq); continue; }
+    if (!next || p.tries < next->tries || (p.tries == next->tries && (int16_t)(p.seq - next->seq) > 0)) next = &p;
   }
-  if (!oldest) return;
-  radioSend(oldest->buf, oldest->len);
-  oldest->tries = 1;
-  oldest->dueMs = millis() + 300 + random(200);
+  if (!next) {
+    if (low && millis() - lastSendMs > LOW_GAP_MS) { low->used = false; radioSend(low->buf, low->len); lastSendMs = millis(); lastLow = true; }
+    return;
+  }
+  if (lastLow && millis() - lastSendMs < ACK_WAIT_MS) return;   // sending now would drown the bench's ack, and ours in it
+  radioSend(next->buf, next->len);
+  lastSendMs = millis();
+  lastLow = false;
+  next->tries++;
+  next->dueMs = millis() + 130 + random(130);     // the ack comes within ~70 ms
 }
 
-static void queueSend(const void *pkt, uint8_t len, uint16_t s) {
+static void queueSend(const void *pkt, uint8_t len, uint16_t s, bool low = false) {
+  Pending *drop = nullptr;                        // no room: the oldest unlikely one makes way, else the oldest of all
+  int used = 0;
+  for (auto &p : pending) {
+    used += p.used;
+    if (p.used && (!drop || (p.low && !drop->low) || (p.low == drop->low && (int16_t)(p.seq - drop->seq) < 0))) drop = &p;
+  }
+  if (used == (int)(sizeof pending / sizeof pending[0]) && drop) drop->used = false;
   for (auto &p : pending) {
     if (!p.used) {
       memcpy(p.buf, pkt, len);
-      p.len = len; p.seq = s; p.tries = 0; p.used = true;
-      pumpSend();
+      p.len = len; p.seq = s; p.tries = 0; p.used = true; p.low = low; p.atMs = millis();   // sent from the loop, after it has read the radio
       return;
     }
   }
@@ -227,6 +244,8 @@ static float median(float *v, int n) {
   return n == 0 ? 0 : (n % 2 ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]));
 }
 
+static uint32_t ledOffMs = 0;
+
 // ---------------------------------------------------------------- one event (crack, or a blast / noise to ignore)
 static void handleEvent(const ShotTimes &st) {
   const double tpu = captureTicksPerUs();
@@ -252,11 +271,11 @@ static void handleEvent(const ShotTimes &st) {
     else Serial.printf("  %d: -", i + 1);
   }
   Serial.println();
-  if (n < 3) { Serial.println("  ignored: fewer than 3 mics"); return; }
+  if (n < 3) { captureListenSoon(); Serial.println("  ignored: fewer than 3 mics"); return; }
 
   // long pulses: a muzzle blast or other loud noise, not a bullet passing. Ignored (the blast isn't used: GPS gives
   // the time of flight, and at long range, suppressed or beside other shooters it isn't reliable; Sean, Dec 9)
-  if (np > 0 && pulse > CRACK_MAX_PULSE_US) { Serial.println("  ignored: long pulses (muzzle blast or noise)"); return; }
+  if (np > 0 && pulse > CRACK_MAX_PULSE_US) { captureListenSoon(); Serial.println("  ignored: long pulses (muzzle blast or noise)"); return; }
 
   // a crack: solve where it passed
   Tilt tl = tiltAt(st.firstUs64);
@@ -280,8 +299,16 @@ static void handleEvent(const ShotTimes &st) {
   double distFt = hypot(r.x, r.y) / 0.3048;
   Serial.printf("  hit: x %+.2f in, y %+.2f in (%.1f ft from center), fit %.1f us, lean %.1f deg, %lu us to solve\n",
                 r.x / 0.0254, r.y / 0.0254, distFt, r.rmsUs, tl.leanDeg, (unsigned long)took);
-  if (!r.ok) { Serial.println("  ignored: solver did not settle"); return; }
-  if (settings.limitFt > 0 && distFt > settings.limitFt) { Serial.println("  ignored: beyond the distance limit"); return; }
+  if (!r.ok) { captureListenSoon(); Serial.println("  ignored: solver did not settle"); return; }
+  if (settings.limitFt > 0 && distFt > settings.limitFt) { captureListenSoon(); Serial.println("  ignored: beyond the distance limit"); return; }
+
+  // a likely bullet: it fits, and it's on the frame or close to it. Anything else is sent too, but only when the radio is
+  // free. (A blast from straight ahead looks like a hit near the middle: Range Book sorts those out by their timing.)
+  double ex = 0, ey = 0;
+  for (int i = 0; i < 4; i++) { ex = fmax(ex, fabs(micXY[i][0])); ey = fmax(ey, fabs(micXY[i][1])); }
+  const bool likely = !(in.n == 4 && r.rmsUs > RMS_MAX_US) && fabs(r.x) < ex + LIKELY_MARGIN_MM / 1000 &&
+                      fabs(r.y) < ey + LIKELY_MARGIN_MM / 1000;
+  if (!likely) { captureListenSoon(); Serial.println("  not a likely bullet: sent when the radio is free"); }
 
   // mic health: a mic that keeps missing while the others hear the crack is probably shot or unplugged
   const uint8_t deadBefore = micDead;
@@ -313,12 +340,11 @@ static void handleEvent(const ShotTimes &st) {
   gpsStamp(st, crossTicks, h.utcSecOfDay, h.usIntoSec, gv);
   if (gv) h.flags |= 0x80;
   h.batteryMv = batteryMv();
-  queueSend(&h, sizeof h, h.h.seq);
+  queueSend(&h, sizeof h, h.h.seq, !likely);
 
   shots++;
   digitalWrite(PIN_LED, HIGH);
-  delay(30);
-  digitalWrite(PIN_LED, LOW);
+  ledOffMs = millis() + 30;                      // the loop turns it off: no waiting here, the next bang may be close
 }
 
 // ---------------------------------------------------------------- status and incoming packets
@@ -443,6 +469,7 @@ static void handlePacket(const uint8_t *buf, int len) {
     return;
   }
   if (h->type == 'A') {
+    if (len > (int)sizeof(PktAck) && buf[sizeof(PktAck)]) lastAckMs = millis() | 1;   // settings are right behind it: listen
     for (auto &p : pending) if (p.used && p.seq == h->seq) p.used = false;
   } else if (h->type == 'C' && len >= (int)sizeof(PktConfig)) {
     const PktConfig *c = (const PktConfig *)buf;
@@ -612,6 +639,7 @@ void loop() {
     captureRearm();        // listening again now (capture.cpp ignores the next LOCKOUT_MS: ringing, echoes)
     handleEvent(st);       // sending the hit takes ~70 ms; the mics keep listening meanwhile
   }
+  if (ledOffMs && (int32_t)(millis() - ledOffMs) >= 0) { ledOffMs = 0; digitalWrite(PIN_LED, LOW); }
   gpsPoll();
   uint8_t buf[64];
   int n = radioReceive(buf, sizeof buf);

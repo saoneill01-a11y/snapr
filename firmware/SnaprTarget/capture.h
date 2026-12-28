@@ -24,6 +24,7 @@ bool captureEventReady();            // the window after the first edge has pass
 void captureTake(ShotTimes &out);    // copy the event out and stop listening (lockout)
 void captureRearm();                 // listen again (call right after captureTake; ignores the next LOCKOUT_MS)
 void captureRadioSent();             // call right after a packet went out: forgets the blip our own radio put on the mics
+void captureListenSoon();            // the event just taken wasn't a likely bullet: end its lockout early (LOCKOUT_SHORT_MS)
 uint32_t captureTicksPerUs();
 uint8_t captureRestBad();            // bit i: mic i+1's comparator is in its crack state at rest (level too close to rest)
 // Crack UP (default): pots set ABOVE rest, outputs rest HIGH and go LOW on a crack. Crack DOWN: pots set BELOW rest,

@@ -33,6 +33,16 @@ static const int PIN_SDA = 17, PIN_SCL = 18;
 // ---------------------------------------------------------------- timing
 static const uint32_t EVENT_WINDOW_US = 8000;   // after the first mic fires, wait this long for the others
 static const uint32_t LOCKOUT_MS = 40;          // then ignore everything (ringing, echoes off the frame)
+// A bang that isn't likely to be a bullet on this frame (blast, noise, poor fit, outside the frame): listen again this soon
+// after its window instead. On a busy range (Dec 27) there were 1-4 bangs a second and 40 ms after each cost real shots.
+static const uint32_t LOCKOUT_SHORT_MS = 12;
+static const uint32_t ALL_HEARD_US = 1500;      // all 4 mics have fired: this long after the last one is enough (pulse lengths)
+static const float LIKELY_MARGIN_MM = 100;      // a likely bullet: good fit, and no farther than this outside the mics
+static const uint32_t LOW_GAP_MS = 180;         // after sending anything, leave the bench this long to talk before an unlikely one
+static const uint8_t SEND_TRIES = 5;            // a likely bullet is sent this often until the bench says it got it
+static const uint32_t ACK_WAIT_MS = 70;         // the bench answers a packet within this
+static const uint32_t ACK_HOLD_MS = 70;         // after an ack, leave the bench room to send settings
+static const uint32_t LOW_KEEP_MS = 3000;       // an unlikely one that couldn't be sent by then is dropped
 static const float CRACK_MAX_PULSE_US = 400;    // a crack's comparator pulse is short; a blast's is long (TUNE)
 static const float RMS_MAX_US = 15;             // a 4-mic fit worse than this is flagged "bad fit" (TUNE)
 // The box's own radio: as it switches off at the end of a packet, mics 1 and 3 get one blip (measured on the board

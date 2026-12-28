@@ -25,6 +25,7 @@ static uint32_t ticksPerUs = 80;
 static volatile bool armed = false;
 static volatile bool anySeen = false;
 static volatile int64_t firstAt = 0;
+static int64_t takenEnd = 0;              // when the window of the event last taken ended
 static volatile int64_t quietUntil = 0;   // ignore new edges until then (ringing and echoes after an event)
 static volatile uint32_t ppsTicksG1 = 0, ppsCount = 0;
 static int32_t groupOffset = 0;      // g0 ticks = g1 ticks + groupOffset
@@ -136,7 +137,18 @@ bool captureBegin() {
 }
 
 bool captureEventReady() {
-  return armed && anySeen && (esp_timer_get_time() - firstAt) > (int64_t)EVENT_WINDOW_US;
+  if (!armed || !anySeen) return false;
+  int64_t now = esp_timer_get_time();
+  if (now - firstAt > (int64_t)EVENT_WINDOW_US) return true;
+  // all 4 mics have it and have gone quiet again (their pulse lengths are known: a long one is a blast): no need to
+  // wait out the window
+  int64_t last = 0;
+  for (int k = 0; k < 5; k++) {
+    if (k == 3) continue;
+    if (!ch[k].seen || !ch[k].rose) return false;
+    if (ch[k].at > last) last = ch[k].at;
+  }
+  return now - last > (int64_t)ALL_HEARD_US;
 }
 
 void captureTake(ShotTimes &out) {
@@ -171,10 +183,17 @@ void captureTake(ShotTimes &out) {
 void captureRearm() {
   // listen again at once, but ignore the LOCKOUT_MS after the event's window. Timed from the event itself, not from
   // when the loop gets here: sending the hit can take 100+ ms, and the next shot must still be caught after it.
-  quietUntil = firstAt + EVENT_WINDOW_US + (int64_t)LOCKOUT_MS * 1000;
+  int64_t now = esp_timer_get_time();
+  takenEnd = firstAt + EVENT_WINDOW_US;
+  if (now < takenEnd) takenEnd = now;            // taken early: all 4 mics had it
+  quietUntil = takenEnd + (int64_t)LOCKOUT_MS * 1000;
   for (auto &c : ch) { c.seen = false; c.rose = false; }
   anySeen = false;
   armed = true;
+}
+
+void captureListenSoon() {
+  if (!anySeen) quietUntil = takenEnd + (int64_t)LOCKOUT_SHORT_MS * 1000;
 }
 
 // Our own radio puts a blip on some mics as it switches off. Forget start edges from that moment and keep listening, so

@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.5";
+static const char *FW = "0.5.6";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -141,15 +141,19 @@ static bool seenBefore(uint16_t seq) {
   return false;
 }
 
+static bool cfgWaiting();
 static void ack(uint16_t seq) {
-  PktAck a;
-  header(a.h, 'A', seq);
+  struct __attribute__((packed)) { PktAck a; uint8_t more; } a;   // more = 1: settings come right behind this ack (older targets skip it)
+  header(a.a.h, 'A', seq);
+  a.more = cfgWaiting();
   delay(5);                                   // let the target get back to listening
   radioSend(&a, sizeof a);
 }
 
+static void cfgAfterAck();
 static void handleHit(const PktHit &p, uint32_t rxMs) {
   ack(p.h.seq);
+  cfgAfterAck();
   if (seenBefore(p.h.seq)) return;           // a resend of one we already have (our ack got lost)
   uint32_t n = ++hitCount;
   // which bench shot it belongs to, and the time of flight
@@ -303,6 +307,17 @@ static void cfgResend() {
   radioSend(cfgBuf, cfgLen);
   cfgTries++;
   cfgDueMs = millis() + 800 + random(400);
+}
+
+// Settings waiting to go: right after a hit is acked the target is sure to be listening (it holds its next packet for
+// ACK_HOLD_MS). On a busy range that's the best moment there is; at any other it's often sending itself (Dec 27).
+static uint32_t cfgBehindMs = 0;
+static bool cfgWaiting() { return cfgPending && millis() - cfgBehindMs > 200; }
+static void cfgAfterAck() {
+  if (!cfgWaiting()) return;
+  radioSend(cfgBuf, cfgLen);
+  cfgBehindMs = millis();
+  if ((int32_t)(cfgDueMs - millis()) < 300) cfgDueMs = millis() + 300;   // give it time to answer
 }
 
 // ---------------------------------------------------------------- status

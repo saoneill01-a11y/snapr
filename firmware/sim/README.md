@@ -36,3 +36,6 @@ Bluetooth window, and keeping or dropping the new program after the restart (`ot
 - The tilt sensor is a fake (`target_tilt.cpp`): the real `tilt.cpp` needs I2C and a FreeRTOS task.
 
 Not tested here: radio range, real comparator pulses, the MPU-6050 code, how long code takes on the real chip.
+
+`--others N`: a busy range, N other shooters' choppy muzzle blasts a second at the target (as recorded Dec 27). Prints how many of our
+own shots reach the phone in the right place, how fast, and how many settings were answered. Add `--loss 0.4` for a poor radio link.

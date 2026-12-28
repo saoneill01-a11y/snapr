@@ -8,6 +8,7 @@
 // At the end every hit Range Book would get is checked against the truth.
 //
 // Build and run:  make -C firmware/sim && firmware/sim/snapr_sim          (options: snapr_sim --help)
+#include <algorithm>
 #include "sim.h"
 #include <cstring>
 
@@ -50,6 +51,7 @@ struct Opts {
   bool ota = false;              // --ota: firmware updates instead of shots (ota_test.cpp)
   bool mics = false;             // odd mic layout (a big target, not square); the phone sends MICS from a photo
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
+  double others = 0;             // --others N: other shooters' muzzle blasts at the target, N a second (a busy range)
   double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
   int level = 0;                 // --level: the phone asks for live tilt through the first shots, then stops it (1) or vanishes (2)
   double distMin = 0;            // --dist: keep running this many minutes after the shots and check the GPS distance
@@ -73,6 +75,7 @@ static void usage() {
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
          "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
+         "  --others N     a busy range: N other shooters' choppy muzzle blasts a second; counts how many of ours get through\n"
          "  --busy MS      the target sends a status every MS ms during the shots, so some land as it sends\n"
          "  --ota          try firmware updates on both boxes instead of shooting (good, broken off, wrong file ...)\n"
          "  --ota-restart  the target restarted by itself: its Bluetooth must stay off\n"
@@ -208,7 +211,23 @@ static void scheduleShot(Shot &s, sim::Board *T, sim::Board *B) {
     double dist = sqrt(mic[i][0] * mic[i][0] + mic[i][1] * mic[i][1] + R * R);
     double t = s.fireNs + dist / c * 1e9 + sim::gauss(2000);
     s.blastFirstNs = fmin(s.blastFirstNs, t);
-    pulse(T, tgt::PIN_MIC[i], t, sim::uniform(1200, 3000));
+    pulse(T, tgt::PIN_MIC[i], t, O.others > 0 ? sim::uniform(25, 150) : sim::uniform(1200, 3000));   // choppy, as measured Dec 27
+  }
+}
+
+// another shooter's muzzle blast (Dec 27 recordings): a flat wave from up to 20 deg to the side, often choppy, so each mic
+// can time a different ripple; short pulses; half the time a second bang from it some 50 ms later
+static void otherBlast(double atNs, sim::Board *T) {
+  const double c = soundSpeed(O.tempC);
+  double mic[4][2];
+  micLayout(mic);
+  double a = sim::uniform(-20, 20) * DEG, e = sim::uniform(-3, 3) * DEG, rough = sim::uniform(0, 1) < 0.6 ? 120e3 : 4e3;
+  for (int k = 0; k < 2; k++) {
+    for (int i = 0; i < 4; i++)
+      pulse(T, tgt::PIN_MIC[i], atNs + (mic[i][0] * sin(a) + mic[i][1] * sin(e)) / c * 1e9 + 1e6 + sim::gauss(rough), sim::uniform(25, 150));
+    if (sim::uniform(0, 1) < 0.5) break;
+    atNs += sim::uniform(20, 90) * MS;
+    rough = 150e3;
   }
 }
 
@@ -242,6 +261,7 @@ int main(int argc, char **argv) {
     else if (a == "--ota-restart") O.ota = O.restart = true;
     else if (a == "--mics") O.mics = true;
     else if (a == "--no-blip") sim::radioBlip = false;
+    else if (a == "--others") O.others = next();
     else if (a == "--busy") O.busyMs = next();
     else if (a == "--level") O.level = 1;
     else if (a == "--level-lost") O.level = 2;
@@ -307,6 +327,10 @@ int main(int argc, char **argv) {
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
   sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
+  if (O.others > 0) {
+    for (double b = 18e9; b < t; b += -log(sim::uniform(1e-9, 1)) / O.others * 1e9) sim::at((int64_t)b, &T, [b] { otherBlast(b, &T); });
+    for (int64_t b = 30 * S; b < t; b += 20 * S) sim::at(b, &B, [] { sim::phoneWrite(CMD, "SET limit=8"); });
+  }
   if (O.busyMs > 0) for (int64_t b = 19 * S; b < t; b += (int64_t)(O.busyMs * MS))
     sim::at(b, &T, [] { tgt::Serial.simFeed("status\n"); });
   if (O.level) {
@@ -349,6 +373,34 @@ int main(int argc, char **argv) {
     num(nt.value, "x", g.x); num(nt.value, "y", g.y); num(nt.value, "tof", g.tof); num(nt.value, "s", g.s);
     num(nt.value, "m", g.m);
     hits.push_back(g);
+  }
+
+  if (O.others > 0) {      // a busy range: how many of our shots got through, right and how fast
+    int want = 0, got = 0, all = 0, asked = 0, answered = 0;
+    std::vector<double> late;
+    for (auto &nt : sim::phoneNotes) {
+      if (nt.uuid == HIT && nt.ns < syncAt) all++;
+      if (nt.uuid == STATUS && nt.ns > 30 * S && nt.value.find("\"cfg\":\"ok\"") != std::string::npos) answered++;
+    }
+    for (int64_t b = 30 * S; b < t; b += 20 * S) asked++;
+    for (auto &s : shots) {
+      if (!s.expectHit || s.missing >= 0) continue;
+      want++;
+      for (auto &nt : sim::phoneNotes) {
+        if (nt.uuid != HIT || nt.ns < s.crossNs || nt.ns > s.crossNs + 6e9 || nt.ns >= syncAt) continue;
+        double x = 1e9, y = 1e9;
+        num(nt.value, "x", x); num(nt.value, "y", y);
+        if (hypot(x / 1000 - s.x, y / 1000 - s.y) / IN > 0.3) continue;
+        got++; late.push_back((nt.ns - s.crossNs) / 1e6);
+        break;
+      }
+    }
+    std::sort(late.begin(), late.end());
+    auto q = [&](double p) { return late.empty() ? 0.0 : late[std::min(late.size() - 1, (size_t)(p * late.size()))]; };
+    printf("busy range, %.1f blasts/s: %d of %d of our shots right on the phone (%.0f%%), half within %.0f ms, 9 in 10 within %.0f ms | %d hits in all | settings answered %d of %d\n",
+           O.others, got, want, 100.0 * got / want, q(.5), q(.9), all, answered, asked);
+    fflush(stdout);
+    _Exit(0);
   }
 
   printf("\n shot | truth x, y (in)  | SNAPR x, y (in)   | error (in) | time of flight: truth / SNAPR (us) | note\n");
