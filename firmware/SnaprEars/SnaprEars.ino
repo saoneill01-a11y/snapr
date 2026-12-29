@@ -1,8 +1,10 @@
 // SNAPR ears: a Teensy 4.1 that records the four mics' whole sound and finds the crack in it.
 //
-// FIRST VERSION (Dec 29, 2026): written before the Teensy arrived. It compiles; it has NOT run on a board.
+// FIRST VERSIONS (Dec 29, 2026): written before the Teensy arrived. It compiles; it has NOT run on a board.
 // What it is for now: a recorder. Every bang is kept (on the microSD card and as a summary on USB) so we can SEE what
 // the mics put out: whether something arrives ahead of the crack, how big it is, and where the crack really starts.
+// 0.2.0: it never stops listening. A recording runs on for as long as the mics stay loud, recordings wait in memory,
+// and a slow card only means some aren't saved (catcher.h). Made for a range with many shooters (Sean, Dec 29).
 // The hit position is still worked out by the Heltec's own program; the link to it (Serial1 and the time mark) is a
 // draft that nothing reads yet.
 //
@@ -17,8 +19,9 @@
 #include <ADC.h>
 #include <SD.h>
 #include "onset.h"
+#include "catcher.h"
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 
 // what was found in one event: each mic's crack, its start in microseconds from the start of the recording, how many
 // mics have one, and the earliest start (defined up here so the Arduino build sees it before the functions that use it)
@@ -32,29 +35,28 @@ static const uint8_t PIN_LED = 13;
 
 // ---------------------------------------------------------------- sizes
 static uint32_t FS = 100000;               // samples a second, each mic (lowered at start-up if a sample takes too long)
-static const int RING = 16384;             // samples kept while waiting (a power of 2): 164 ms
-static const int PRE = 300;                // kept from before the trigger: 3 ms at 100,000 a second
-static const int POST = 1500;              // and after it: 15 ms (the target box's window is 8 ms)
-static const int NEV = PRE + POST;
+using ears::RING;                          // the ring and the slot sizes are in catcher.h
+using ears::PRE;
+using ears::NEV;
+using ears::NSLOT;
 static const int QUIET = 250;              // of the PRE samples, these are taken as "before the bang"
-static const uint32_t LOCKOUT_MS = 150;    // then nothing new for this long (echoes; Dec 27: gone by 96 ms)
 static const uint32_t MARK_SAMPLES = 100;  // the time mark stays HIGH for 1 ms
 
 // ---------------------------------------------------------------- state shared with the interrupt
 DMAMEM static uint16_t ring[RING][4];
-static volatile uint32_t frameNo = 0;                   // samples taken since start-up
-static volatile int32_t restQ8[4] = {0, 0, 0, 0};       // each mic's rest level, counts x 256 (follows slowly)
-static volatile int trigCounts = 273;                   // how far from rest sets a recording off (0.22 V, as the pots were)
-static volatile bool armed = false, capturing = false, eventReady = false, forceNow = false;
-static volatile uint32_t trigFrame = 0, quietUntilFrame = 0, overruns = 0;
-static volatile int trigMic = -1;
+DMAMEM static ears::Slot slots[NSLOT];                  // recordings waiting to be looked at
+static ears::Catcher catcher;                           // the trigger and the recording (catcher.h)
+static volatile uint32_t overruns = 0, markOffFrame = 0;
+static volatile bool markOn = false;
 static uint32_t pairGapNs = 0, sampleNs = 0;            // mics 3, 4 are read this long after 1, 2; one whole sample takes this long
 
 static ADC *adc = new ADC();
 static IntervalTimer sampler;
-static uint16_t ev[4][NEV];                             // the event being looked at, one row per mic
+static uint16_t ev[4][NEV];                             // the recording being looked at, one row per mic
 static bool sdOk = false;
-static uint32_t fileNo = 1, eventNo = 0, bootId = 0;
+static uint32_t fileNo = 1, eventNo = 0, bootId = 0;    // eventNo: the bang the recording in ev belongs to
+static int evPart = 0, evTrigMic = -1, evMore = 0;      // ... which part of it, what set it off, whether more follows
+static uint32_t evFrame = 0, partsSeen = 0, notSaved = 0;
 static bool live = false;
 
 // one conversion on both converters at once; returns false if they never finished (should not happen)
@@ -78,29 +80,15 @@ static FASTRUN void sampleIsr() {
   bool ok = readPair(ADC_CH[0], ADC_CH[1], x[0], x[1]);
   ok &= readPair(ADC_CH[2], ADC_CH[3], x[2], x[3]);
   if (!ok) overruns = overruns + 1;
-  const uint32_t f = frameNo;
-  uint16_t *slot = ring[f & (RING - 1)];
-  bool hit = false;
-  int who = -1;
-  for (int i = 0; i < 4; i++) {
-    slot[i] = x[i];
-    const int32_t rest = restQ8[i] >> 8;
-    int32_t d = (int32_t)x[i] - rest;
-    if (d < 0) d = -d;
-    if (d > trigCounts && !hit) { hit = true; who = i; }
-    if (!capturing) restQ8[i] = restQ8[i] + ((((int32_t)x[i] << 8) - restQ8[i]) >> 12);   // follows over ~40 ms
-  }
-  if (capturing) {
-    if (f - trigFrame == MARK_SAMPLES) digitalWriteFast(PIN_MARK, LOW);
-    if (f - trigFrame >= (uint32_t)POST) { capturing = false; armed = false; eventReady = true; }
-  } else if (armed && (hit || forceNow) && (int32_t)(f - quietUntilFrame) >= 0) {
+  const uint32_t f = catcher.frameNo;
+  if (catcher.feed(x)) {                    // a bang starts with this sample
     digitalWriteFast(PIN_MARK, HIGH);       // the Heltec times this edge against its GPS clock
-    capturing = true;
-    trigFrame = f;
-    trigMic = forceNow ? -1 : who;
-    forceNow = false;
+    markOn = true;
+    markOffFrame = f + MARK_SAMPLES;
+  } else if (markOn && f == markOffFrame) {
+    digitalWriteFast(PIN_MARK, LOW);
+    markOn = false;
   }
-  frameNo = f + 1;
 }
 
 // ---------------------------------------------------------------- start-up
@@ -147,7 +135,7 @@ static void adcBegin() {
       readPair(ADC_CH[2], ADC_CH[3], v[2], v[3]);
       s += v[i];
     }
-    restQ8[i] = (int32_t)(s / 64) << 8;
+    catcher.restQ8[i] = (int32_t)(s / 64) << 8;
   }
 }
 
@@ -169,7 +157,7 @@ static Found lookAt() {
   Found r = {};
   r.earliestUs = 1e12f;
   for (int i = 0; i < 4; i++) {
-    r.o[i] = ears::findOnset(ev[i], NEV, QUIET, trigCounts);
+    r.o[i] = ears::findOnset(ev[i], NEV, QUIET, catcher.trigCounts);
     r.us[i] = -1;
     if (!r.o[i].found) continue;
     r.us[i] = r.o[i].at * 1e6f / FS + (i >= 2 ? pairGapNs / 1000.0f : 0);
@@ -189,11 +177,11 @@ static void saveEvent(const Found &r) {
   char hdr[512];
   memset(hdr, ' ', sizeof hdr);
   int len = snprintf(hdr, sizeof hdr,
-    "{\"fmt\":\"snaprears1\",\"fw\":\"" FW_VERSION "\",\"boot\":\"%08lx\",\"event\":%lu,\"fs\":%lu,\"n\":%d,\"pre\":%d,"
+    "{\"fmt\":\"snaprears1\",\"fw\":\"" FW_VERSION "\",\"boot\":\"%08lx\",\"event\":%lu,\"part\":%d,\"more\":%d,\"frame\":%lu,\"fs\":%lu,\"n\":%d,\"pre\":%d,"
     "\"mics\":4,\"gap_ns\":%lu,\"trig\":%d,\"trig_mic\":%d,\"ms\":%lu,"
     "\"start_us\":[%.1f,%.1f,%.1f,%.1f],\"first_us\":[%.1f,%.1f,%.1f,%.1f],\"size\":[%d,%d,%d,%d],\"dir\":[%d,%d,%d,%d]}",
-    (unsigned long)bootId, (unsigned long)eventNo, (unsigned long)FS, NEV, PRE, (unsigned long)pairGapNs, (int)trigCounts,
-    trigMic + 1, (unsigned long)millis(), r.us[0], r.us[1], r.us[2], r.us[3],
+    (unsigned long)bootId, (unsigned long)eventNo, evPart, evMore, (unsigned long)evFrame, (unsigned long)FS, NEV,
+    evPart ? 0 : PRE, (unsigned long)pairGapNs, (int)catcher.trigCounts, evTrigMic + 1, (unsigned long)millis(), r.us[0], r.us[1], r.us[2], r.us[3],
     r.o[0].first * 1e6f / FS, r.o[1].first * 1e6f / FS, r.o[2].first * 1e6f / FS, r.o[3].first * 1e6f / FS,
     r.o[0].size, r.o[1].size, r.o[2].size, r.o[3].size, r.o[0].dir, r.o[1].dir, r.o[2].dir, r.o[3].dir);
   if (len > 0 && len < 511) hdr[len] = ' ';
@@ -204,10 +192,24 @@ static void saveEvent(const Found &r) {
   fileNo++;
 }
 
-static void report(const Found &r) {
+static void report(const Found &r, bool saved) {
+  const char *kept = saved ? "" : !sdOk ? " (no card: not saved)" : " (not saved: the card is behind)";
+  if (evPart > 0) {
+    // what followed a bang with no gap. Its first samples are ringing, not quiet, so only a move that stands well out
+    // of that ringing is called a bang here: it may be a second shot inside the first one's echoes.
+    Serial.printf("event %lu, part %d (%.0f ms on, it was still loud)%s:", (unsigned long)eventNo, evPart + 1,
+                  evPart * NEV * 1000.0f / FS, kept);
+    bool any = false;
+    for (int i = 0; i < 4; i++) {
+      if (!r.o[i].found) continue;
+      Serial.printf("  mic %d: a new big move %.0f us in, size %d", i + 1, r.us[i], r.o[i].size);
+      any = true;
+    }
+    Serial.println(any ? "  <- maybe another bang" : "  ringing only");
+    return;
+  }
   Serial.printf("event %lu: set off by %s, %d of 4 mics have a bang%s\n", (unsigned long)eventNo,
-                trigMic < 0 ? "the rec command" : (String("mic ") + (trigMic + 1)).c_str(), r.n,
-                sdOk ? "" : " (no card: not saved)");
+                evTrigMic < 0 ? "the rec command" : (String("mic ") + (evTrigMic + 1)).c_str(), r.n, kept);
   for (int i = 0; i < 4; i++) {
     const ears::Onset &o = r.o[i];
     if (!o.found) { Serial.printf("  mic %d: nothing big (largest move %d counts, rest %.0f, noise %.1f)\n", i + 1, o.size, o.rest, o.noise); continue; }
@@ -229,28 +231,24 @@ static void report(const Found &r) {
   Serial1.println(line);
 }
 
-static void takeEvent() {
-  // copy it out of the ring (the ring isn't overwritten for another 140 ms), then listen again after the lockout
-  const uint32_t start = trigFrame - PRE;
-  if (frameNo - start > (uint32_t)(RING - 64)) {       // the loop was held up too long (a slow card): it's gone
-    quietUntilFrame = frameNo;
-    eventReady = false;
-    armed = true;
-    Serial.println("an event was lost: the program was busy too long (slow card?)");
-    return;
-  }
-  for (int k = 0; k < NEV; k++) {
-    const uint16_t *s = ring[(start + k) & (RING - 1)];
-    for (int i = 0; i < 4; i++) ev[i][k] = s[i];
-  }
-  quietUntilFrame = frameNo + LOCKOUT_MS * (FS / 1000);
-  eventReady = false;
-  armed = true;
-  eventNo++;
+// The oldest recording waiting in memory: look at it, report it, save it if the card can keep up, give its slot back.
+// The interrupt goes on recording into the other slots all the while.
+static void takeSlot() {
+  const ears::Slot &s = catcher.front();
+  for (int k = 0; k < NEV; k++)
+    for (int i = 0; i < 4; i++) ev[i][k] = s.s[k][i];
+  eventNo = s.event;
+  evPart = s.part;
+  evTrigMic = s.trigMic;
+  evMore = s.more;
+  evFrame = s.firstFrame;
+  const bool save = sdOk && ears::worthSaving(evPart, catcher.waiting());
+  catcher.pop();                             // everything needed is copied out: the slot is free again
+  partsSeen++;
   digitalWriteFast(PIN_LED, HIGH);
   Found r = lookAt();
-  report(r);
-  saveEvent(r);
+  report(r, save);
+  if (save) saveEvent(r); else if (sdOk) notSaved++;
   digitalWriteFast(PIN_LED, LOW);
 }
 
@@ -258,17 +256,20 @@ static void takeEvent() {
 static void show() {
   Serial.printf("SNAPR ears %s | %lu samples a second per mic | one sample takes %lu ns (%.0f%% of the time), mics 3 and 4 are read %lu ns after 1 and 2\n",
                 FW_VERSION, (unsigned long)FS, (unsigned long)sampleNs, sampleNs * (double)FS / 1e7, (unsigned long)pairGapNs);
-  Serial.printf("trigger: %d counts from rest (%.2f V) | card: %s | events so far: %lu | samples the converters didn't finish: %lu\n",
-                (int)trigCounts, trigCounts * 3.3f / 4096, sdOk ? "ok" : "none", (unsigned long)eventNo, (unsigned long)overruns);
+  Serial.printf("trigger: %d counts from rest (%.2f V) | card: %s | bangs so far: %lu | samples the converters didn't finish: %lu\n",
+                (int)catcher.trigCounts, catcher.trigCounts * 3.3f / 4096, sdOk ? "ok" : "none", (unsigned long)catcher.events, (unsigned long)overruns);
+  Serial.printf("recordings waiting in memory: %d of %d | not saved because the card was behind: %lu of %lu | bangs that found no free memory: %lu | recordings cut short: %lu | noise that ran 300 ms: %lu\n",
+                catcher.waiting(), NSLOT, (unsigned long)notSaved, (unsigned long)partsSeen, (unsigned long)catcher.missed,
+                (unsigned long)catcher.cut, (unsigned long)catcher.longNoise);
   Serial.print("rest levels now (V):");
-  for (int i = 0; i < 4; i++) Serial.printf("  mic %d %.2f", i + 1, (restQ8[i] >> 8) * 3.3f / 4096);
+  for (int i = 0; i < 4; i++) Serial.printf("  mic %d %.2f", i + 1, (catcher.restQ8[i] >> 8) * 3.3f / 4096);
   Serial.println("   (a mic board rests near 1.65 V; 0.00 = nothing plugged in)");
 }
 
 static void dump() {
   Serial.println("sample,us,mic1,mic2,mic3,mic4");
   for (int k = 0; k < NEV; k++)
-    Serial.printf("%d,%.0f,%u,%u,%u,%u\n", k, (k - PRE) * 1e6f / FS, ev[0][k], ev[1][k], ev[2][k], ev[3][k]);
+    Serial.printf("%d,%.0f,%u,%u,%u,%u\n", k, (k - (evPart ? 0 : PRE)) * 1e6f / FS, ev[0][k], ev[1][k], ev[2][k], ev[3][k]);
 }
 
 static void command(const String &raw) {
@@ -281,8 +282,8 @@ static void command(const String &raw) {
     Serial.println("rec (record right now, without a bang) | dump (the last recording as text: sample, us from the trigger, 4 mics)");
   } else if (s == "show") show();
   else if (s == "live") live = !live;
-  else if (sscanf(s.c_str(), "thr %d", &v) == 1 && v >= 20 && v <= 2000) { trigCounts = v; show(); }
-  else if (s == "rec") { forceNow = true; Serial.println("recording now"); }
+  else if (sscanf(s.c_str(), "thr %d", &v) == 1 && v >= 20 && v <= 2000) { catcher.trigCounts = v; show(); }
+  else if (s == "rec") { catcher.forceNow = true; Serial.println("recording now"); }
   else if (s == "dump") dump();
   else if (s.length()) Serial.println("? type help");
 }
@@ -297,19 +298,20 @@ void setup() {
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);
   bootId = (uint32_t)micros() ^ (uint32_t)ARM_DWT_CYCCNT;
+  catcher.ring = ring;
+  catcher.slots = slots;
   adcBegin();
   sdBegin();
   sampler.priority(0);                         // nothing may hold a sample up
   sampler.begin(sampleIsr, 1000000 / FS);
   delay(300);                                  // let the rest levels settle before listening
-  quietUntilFrame = frameNo;
-  armed = true;
+  catcher.armed = true;
   show();
   Serial.println("listening (type help)");
 }
 
 void loop() {
-  if (eventReady) takeEvent();
+  if (catcher.waiting() > 0) takeSlot();
   static String line;
   while (Serial.available()) {
     char c = Serial.read();
@@ -321,7 +323,7 @@ void loop() {
     liveMs = millis();
     // the last 50 ms of each mic: where it sits and how far it swings
     Serial.print("live:");
-    const uint32_t end = frameNo;
+    const uint32_t end = catcher.frameNo;
     for (int i = 0; i < 4; i++) {
       uint32_t lo = 4095, hi = 0;
       for (uint32_t k = end - 5000; k != end; k++) {
@@ -329,7 +331,7 @@ void loop() {
         if (x < lo) lo = x;
         if (x > hi) hi = x;
       }
-      Serial.printf("  mic %d %.2f V, swing %.3f V", i + 1, (restQ8[i] >> 8) * 3.3f / 4096, (hi - lo) * 3.3f / 4096);
+      Serial.printf("  mic %d %.2f V, swing %.3f V", i + 1, (catcher.restQ8[i] >> 8) * 3.3f / 4096, (hi - lo) * 3.3f / 4096);
     }
     Serial.println();
   }

@@ -2,6 +2,9 @@
 """Look at a SNAPR ears recording (Teensy 4.1, firmware/SnaprEars): draws the four mics' sound around a bang.
 
     python tools/ears/show.py e00012.bin            a file from the card's /ears folder  -> e00012.png beside it
+    python tools/ears/show.py e00012.bin e00013.bin e00014.bin
+                                                    the parts of one long bang (0.2.0: a recording runs on while the mics
+                                                    stay loud), drawn end to end if they follow on without a gap
     python tools/ears/show.py dump.csv              the text the `dump` command printed on USB
     python tools/ears/show.py --demo out.bin        writes a made-up recording (to try this tool without a Teensy)
 
@@ -55,13 +58,24 @@ def demo(path, fs=100000, n=1800, pre=300):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--demo":
         return demo(sys.argv[2])
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     path = sys.argv[1]
     hdr, x = read(path)
+    whole = False
+    if len(sys.argv) > 2:                      # more parts of the same bang: join the ones that follow on
+        parts = sorted((read(p) for p in sys.argv[1:]), key=lambda hx: hx[0].get("frame", 0))
+        hdr, x = parts[0]
+        end = hdr.get("frame", 0) + x.shape[1]
+        for h2, x2 in parts[1:]:
+            if h2.get("frame") != end:
+                sys.exit("these don't follow on without a gap: sample %s comes after %s" % (h2.get("frame"), end))
+            x = np.concatenate([x, x2], axis=1)
+            end += x2.shape[1]
+        whole = True
     fs, pre, n = float(hdr["fs"]), int(hdr.get("pre", 300)), x.shape[1]
     gap_us = float(hdr.get("gap_ns", 0)) / 1000
     fig, axes = plt.subplots(4, 1, figsize=(11, 9), sharex=True)
@@ -87,7 +101,8 @@ def main():
     axes[0].set_title("%s   event %s   %.0f samples a second   (dashed orange: the old trigger level; dotted: where it was first passed)"
                       % (path.split("/")[-1], hdr.get("event", "?"), fs), fontsize=10)
     axes[-1].set_xlabel("milliseconds from the sample that set the recording off")
-    axes[-1].set_xlim(-1.5, 6)
+    if whole or pre == 0: axes[-1].set_xlim(-pre * 1000.0 / fs, (n - pre) * 1000.0 / fs)
+    else: axes[-1].set_xlim(-1.5, 6)
     out = path.rsplit(".", 1)[0] + ".png"
     fig.tight_layout()
     fig.savefig(out, dpi=110)
