@@ -1,0 +1,68 @@
+# Target box with a Teensy 4.1: wiring plan (Dec 29, 2026)
+
+**Sean OK'd the wiring Dec 29 (wired straight to the Teensy, no board). Nothing is built yet. A first Teensy program
+exists (`firmware/SnaprEars`, a recorder; compiles, not run on a board).** Picture: `img/mock_teensy_wiring.png`
+(`mockup_teensy_wiring.py`). The case for it is a separate concept (3D design, not in this repository).
+
+## Why
+The comparator only tells the Heltec the first instant a mic's sound crosses a level. On the first range day sound
+through the frame got there ahead of the crack. A Teensy 4.1 can record each mic's whole sound (about 200,000 readings a
+second per mic) and pick the crack out by its shape. Same split as BLIPR: the Teensy listens, the Heltec does the radio,
+GPS, tilt sensor and Bluetooth.
+
+## What connects to what
+| No. | From | To | Note |
+|---|---|---|---|
+| 1-4 | Jack tips, mics 1 to 4 | Teensy pins 14, 15, 16, 17 (A0 to A3) | a 1 k resistor in each wire |
+| 5 | Teensy 3.3V | Ring lugs of all four jacks | the mics' power now comes from the Teensy, so their signal can't go above what its pins take |
+| 6 | Teensy GND | Sleeve lugs of all four jacks | |
+| 7 | Button (switched BAT+) | Teensy VIN | no 5 V board |
+| 8 | Battery - | Teensy GND | |
+| 9 | Teensy pin 1 (TX1) | Heltec 4 | 1 k resistor; the Teensy's results |
+| 10 | Heltec 3 | Teensy pin 0 (RX1) | 1 k resistor; settings |
+| 11 | Teensy pin 2 | Heltec 6 | 1 k resistor; a pulse the Heltec times against GPS, so a hit still gets its GPS time |
+| 12 | Teensy GND | Heltec GND | |
+
+**No board (Sean, Dec 29):** every wire is soldered straight into the Teensy's hole, and the Teensy sits in a mount that
+is part of the case (it has no mounting holes, so the case holds it by its edges). The seven 1 k resistors are soldered
+into their wires and covered with heat shrink. On the Teensy itself: a 10 uF capacitor across the 3.3V and GND holes
+that sit side by side at the VIN end. The four 2.2 nF capacitors (pins 14 to 17 to GND; the nearest GND hole is two
+along from 14, past 13) are left out to start with and added only if the readings turn out noisy. Hole order along that
+edge, from the USB end (PJRC's card, seen Dec 29): VIN, GND, 3.3V, 23 ... 17, 16, 15, 14, 13, GND. The other edge
+starts GND, 0, 1, 2. The card also shows the VIN-VUSB pads to cut, on the underside by the USB end ("Cut to separate
+VIN from VUSB if using external power").
+The Heltec keeps its battery lead, GPS cable, tilt sensor (17, 18)
+and antennas. Heltec hole 45 stays empty (a signal held high there at power-on can stop the Heltec starting).
+Not fitted: the LM339 chip, its socket and the four trigger-level pots.
+
+## Power: no 5 V board
+- The Teensy runs straight from the cell (3.4 to 4.2 V) into VIN; its own regulator makes its 3.3 V. PJRC's pinout card
+  gives VIN as 3.6 to 5.5 V and 250 mA from the 3.3V pin (seen on the card, Dec 29), so below about 3.6 V (roughly the last quarter of the cell) it
+  is outside that range. Range Book already warns at 3.7 V.
+- Nothing in the box needs 5 V. The Teensy's pins must never see more than 3.3 V, which is why the mics move to the
+  Teensy's 3.3 V.
+- BLIPR's worst noise came from its battery holder's step-up converter getting into the Teensy's measuring pins. Here the
+  mics go straight into those pins, so leaving the converter out removes the problem instead of filtering it.
+- **Cut the two VIN-VUSB pads under the Teensy first** (as on BLIPR, Nov 9). Otherwise plugging in its USB puts 5 V on the
+  battery line. After the cut it runs, and can be programmed, only with the box switched on.
+- If the cell's last quarter is ever needed: a small 5 V step-up board plus BLIPR's filter (22 uH in its output, 470 uF +
+  1 uF across the Teensy's VIN and GND). Not planned.
+- Rough draw: Heltec ~100 mA + Teensy ~100 mA: about 15 hours from a 3000 mAh cell.
+
+## Parts
+| Part | Have it? |
+|---|---|
+| Teensy 4.1 | ordered Dec 29 |
+| 7 resistors 1 k, 1 capacitor 10 uF (and 4 capacitors 2.2 nF, only if needed), heat shrink | to check in the parts drawer |
+| A Teensy WITHOUT pins soldered on is the easier one to wire this way | to check when it arrives |
+| microSD card, 32 GB (BLIPR: a 32 GB A1 card worked, an 8 GB one wasn't read) | optional, for keeping recordings |
+| Hookup wire, 4 jacks, button, 18650 and holder, tilt sensor | as in the box now, or spares |
+| A second Heltec V4 with GPS, button and holder | only if the present target box is to stay in one piece |
+
+## Not decided / not done
+- The Teensy program: a first version records and finds the crack (`firmware/SnaprEars`); not run on a board. The
+  Heltec's side of the link: not written.
+- Whether pins 14 to 17 are the best four for reading two mics at the same instant: to confirm when the program is
+  written (they are next to each other, so a change would be small).
+- Whether the 1 k + 2.2 nF on each mic line is right for the mic boards: to try on the bench with one mic first.
+- A first try before the lid goes on: one mic plugged in, a clap (the program has to exist first).
