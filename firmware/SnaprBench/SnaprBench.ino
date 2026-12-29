@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.7";
+static const char *FW = "0.5.8";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -467,6 +467,7 @@ static void handleCommand(char *s) {
   for (char *p = word; *p; p++) *p = toupper(*p);
   const char *rest = s + strlen(word);
   if (!strcmp(word, "HELP")) {
+    Serial.printf("firmware %s | radio set up for a Heltec V4.%d\n", FW, radioBoard());
     Serial.println("SET w=914 h=914 temp=15 speed=2600 descent=0.10 limit=8 (any of them; sent to the target)");
     Serial.println("ZERO (frame is plumb now) | TIPPED (frame is tipped straight back now) | PAIR n (target and this box) | PAIR n BENCH (this box only) | STATUS | GPS | SYNC n | TEST");
     Serial.println("LEVEL ON (the target sends its tilt 3 times a second; stops 12 s after the last ON) | LEVEL OFF");

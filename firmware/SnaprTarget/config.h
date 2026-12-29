@@ -17,9 +17,9 @@ static const int PIN_LORA_CS = 8, PIN_LORA_SCK = 9, PIN_LORA_MOSI = 10, PIN_LORA
 static const int PIN_LORA_RST = 12, PIN_LORA_BUSY = 13, PIN_LORA_DIO1 = 14;
 // LoRa front end (V4.2 GC1109 / V4.3 KCT8103L), from Meshtastic's heltec_v4 variant
 static const int PIN_FEM_POWER = 7;   // HIGH = front-end power on
-static const int PIN_FEM_CSD = 2;     // HIGH = front end enabled
+static const int PIN_FEM_CSD = 2;     // HIGH = front end enabled (read once first: tells a V4.3 from a V4.2)
 static const int PIN_FEM_CPS = 46;    // V4.2: HIGH = full power amplifier
-static const int PIN_FEM_CTX = 5;     // V4.3: LOW = receive through the low-noise amp
+static const int PIN_FEM_CTX = 5;     // V4.3: HIGH while sending, LOW = receive through the low-noise amp (radio.cpp)
 // GPS (L76K)
 static const int PIN_GPS_RX = 39;     // data from the GPS (Heltec: GNSS_TX; checked on the board Dec 13)
 static const int PIN_GPS_TX = 38;     // data to the GPS

@@ -2,8 +2,15 @@
 //
 // 915 MHz, LoRa SF9, 500 kHz wide, coding 4/5: a ~40-byte packet takes ~67 ms on air (shot simulator, Semtech formula) and reaches far past
 // 1000 yd. A channel 500 kHz wide is the usual way to use one fixed US channel (FCC part 15.247, digital
-// modulation); check the rules before raising the power. The SX1262 puts out 10 dBm and the V4's front end
-// lifts it to ~21 dBm.
+// modulation); check the rules before raising the power. The V4's front end lifts the SX1262's output to ~21 dBm.
+//
+// The V4 comes with two front ends (Meshtastic's heltec_v4 variant.h and LoRaFEMInterface.cpp):
+//   V4.2, GC1109:   the SX1262's DIO2 switches it between sending and listening; GPIO46 (CPS) HIGH = full amplifier.
+//                   +11 dB, so 10 dBm in.
+//   V4.3, KCT8103L: DIO2 only goes to its CPS pin. GPIO5 (CTX) must be HIGH while sending and LOW to listen through the
+//                   low-noise amp. +13 dB, so 8 dBm in.
+// Until Dec 29, 2026 GPIO5 stayed LOW always, so a V4.3 (Sean's boards) sent with its amplifier still listening:
+// about -83 dBm at 50 yd where about -45 was due.
 #include "radio.h"
 #include "config.h"
 #include <RadioLib.h>
@@ -13,6 +20,7 @@ static SX1262 radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_L
 static volatile bool rxFlag = false;
 static bool up = false;
 static float lastRssi = 0;
+static int8_t fem = -1;                           // front end: -1 not looked at yet, 2 = V4.2 (GC1109), 3 = V4.3 (KCT8103L)
 void (*radioSentHook)() = nullptr;
 
 #if defined(ESP32)
@@ -21,12 +29,19 @@ IRAM_ATTR
 static void onIrq() { rxFlag = true; }
 
 bool radioBegin() {
-  // front end: power, enable, full power amp (V4.2), receive through the low-noise amp (V4.3)
+  // front end: power, then see which one it is (once, the way Meshtastic does: with the front end powered and the
+  // enable pin left alone, it reads HIGH on a V4.3 and LOW on a V4.2), then enable it, listening
   pinMode(PIN_VEXT, OUTPUT);      digitalWrite(PIN_VEXT, LOW);
   pinMode(PIN_FEM_POWER, OUTPUT); digitalWrite(PIN_FEM_POWER, HIGH);
+  if (fem < 0) {
+    delay(2);
+    pinMode(PIN_FEM_CSD, INPUT);
+    delay(2);
+    fem = digitalRead(PIN_FEM_CSD) == HIGH ? 3 : 2;
+  }
   pinMode(PIN_FEM_CSD, OUTPUT);   digitalWrite(PIN_FEM_CSD, HIGH);
-  pinMode(PIN_FEM_CPS, OUTPUT);   digitalWrite(PIN_FEM_CPS, HIGH);
-  pinMode(PIN_FEM_CTX, OUTPUT);   digitalWrite(PIN_FEM_CTX, LOW);
+  if (fem == 2) { pinMode(PIN_FEM_CPS, OUTPUT); digitalWrite(PIN_FEM_CPS, HIGH); }   // V4.2: full power amp
+  pinMode(PIN_FEM_CTX, OUTPUT);   digitalWrite(PIN_FEM_CTX, LOW);                    // V4.3: listen through the low-noise amp
   delay(10);
 
   SPI.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, PIN_LORA_CS);
@@ -37,7 +52,7 @@ bool radioBegin() {
   cfg.spreadingFactor = 9;
   cfg.codingRate = 5;
   cfg.syncWord = RADIOLIB_LORA_SYNC_WORD_PRIVATE;
-  cfg.power = 10;
+  cfg.power = fem == 3 ? 8 : 10;                  // ~21 dBm out of either front end
   cfg.preambleLength = 8;
   int st = radio.begin(cfg);
   if (st != RADIOLIB_ERR_NONE) {
@@ -67,7 +82,9 @@ bool radioRestart() {
 
 bool radioSend(const void *pkt, size_t len) {
   if (!up) return false;
+  if (fem == 3) digitalWrite(PIN_FEM_CTX, HIGH);  // V4.3: amplifier to sending
   int st = radio.transmit((const uint8_t *)pkt, len);
+  if (fem == 3) digitalWrite(PIN_FEM_CTX, LOW);   // and back to listening
   if (radioSentHook) radioSentHook();
   rxFlag = false;
   radio.startReceive();
@@ -87,3 +104,4 @@ int radioReceive(uint8_t *buf, size_t maxLen) {
 }
 
 float radioLastRssi() { return lastRssi; }
+int radioBoard() { return fem < 0 ? 0 : fem; }

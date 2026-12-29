@@ -107,3 +107,4 @@ extern void (*radioSentHook)();                       // called the moment a pac
 bool radioSend(const void *pkt, size_t len);          // transmit now, then back to listening
 int radioReceive(uint8_t *buf, size_t maxLen);        // a packet waiting? returns its length, else 0
 float radioLastRssi();
+int radioBoard();                                     // which front end was found: 2 = V4.2, 3 = V4.3 (0 = radio not started)

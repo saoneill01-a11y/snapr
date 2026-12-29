@@ -27,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.6";
+static const char *FW = "0.5.7";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -544,7 +544,7 @@ static void handlePacket(const uint8_t *buf, int len) {
 static void showSettings() {
   Tilt tl = tiltNow();
   GpsTime g = gpsTime();
-  Serial.printf("firmware %s | Bluetooth %s\n", FW, btOn ? "on" : "off");
+  Serial.printf("firmware %s | Bluetooth %s | radio set up for a Heltec V4.%d\n", FW, btOn ? "on" : "off", radioBoard());
   Serial.printf("pair %u | crack %s | frame %.1f x %.1f mm | temp %.1f C | speed %.0f fps | descent %.2f deg | limit %.0f ft\n",
                 settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
                 settings.descentDeg, settings.limitFt);
