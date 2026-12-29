@@ -27,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.7";
+static const char *FW = "0.6.0";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -61,6 +61,12 @@ void micPositions(double out[4][2]) {
 static void setCrackDown(bool down, bool save) {
   captureSetDown(down);
   if (save) { prefs.begin("snapr", false); prefs.putBool("down", down); prefs.end(); }
+}
+
+// test mode "every crossing", under its own key too
+static void setAllEdges(bool on, bool save) {
+  captureSetAllEdges(on);
+  if (save) { prefs.begin("snapr", false); prefs.putBool("edges", on); prefs.end(); }
 }
 
 void saveSettings() {
@@ -162,7 +168,7 @@ static uint32_t statusSoonMs = 0;      // send a status early, at this time (0 =
 // one would drown the ack (found by the shot simulator, firmware/sim).
 // On a busy range most bangs are other people's (Dec 27: two of three). Likely bullets (good fit, on the frame) go first,
 // with their 3 tries; the others (low) go only when nothing else is waiting, and are dropped if there's no room.
-struct Pending { uint8_t buf[64]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; bool low; uint32_t atMs; };
+struct Pending { uint8_t buf[PKT_HIT_MAX]; uint8_t len; uint16_t seq; uint8_t tries; uint32_t dueMs; bool used; bool low; uint32_t atMs; };
 static Pending pending[8];
 static uint32_t lastSendMs = 0, lastAckMs = 0;
 static bool lastLow = false;                      // the last one sent was an unlikely one: the bench is answering it
@@ -257,7 +263,8 @@ static uint16_t batteryMv() {
 // GPS time of a moment given in capture ticks
 static void gpsStamp(const ShotTimes &st, uint32_t ticks, uint32_t &sec, uint32_t &us, bool &valid) {
   GpsTime g = gpsTime();
-  valid = g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 1;
+  // the GPS's text for the last pulse or two may not have been read yet: the second still follows from the pulse count
+  valid = g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 3;
   sec = 0xFFFFFFFF; us = 0;
   if (!valid) return;
   int64_t since = (int64_t)(int32_t)(ticks - st.ppsTicks) / (int64_t)captureTicksPerUs();
@@ -300,6 +307,16 @@ static void handleEvent(const ShotTimes &st) {
     else Serial.printf("  %d: -", i + 1);
   }
   Serial.println();
+  if (captureAllEdges()) {   // test mode: every time each mic crossed the level in the window
+    Serial.print("  every crossing, us after the first (how long it lasted):");
+    for (int i = 0; i < 4; i++) {
+      Serial.printf("  %d:", i + 1);
+      for (int e = 0; e < st.nEdges[i]; e++)
+        Serial.printf(" %.0f(%.0f)", (int32_t)(st.edgeTicks[i][e] - first) / tpu, st.edgePulseUs[i][e]);
+      if (!st.nEdges[i]) Serial.print(" -");
+    }
+    Serial.println();
+  }
   if (n < 3) { captureListenSoon(); Serial.println("  ignored: fewer than 3 mics"); return; }
 
   // long pulses: a muzzle blast or other loud noise, not a bullet passing. Ignored (the blast isn't used: GPS gives
@@ -369,7 +386,25 @@ static void handleEvent(const ShotTimes &st) {
   gpsStamp(st, crossTicks, h.utcSecOfDay, h.usIntoSec, gv);
   if (gv) h.flags |= 0x80;
   h.batteryMv = batteryMv();
-  queueSend(&h, sizeof h, h.h.seq, !likely);
+  uint8_t pkt[PKT_HIT_MAX];
+  size_t len = sizeof h;
+  memcpy(pkt, &h, sizeof h);
+  if (captureAllEdges()) {   // test mode: the tail with every crossing (radio.h)
+    uint8_t *cnt = pkt + len;
+    len += 4;
+    for (int i = 0; i < 4; i++) {
+      cnt[i] = st.nEdges[i];
+      for (int e = 0; e < st.nEdges[i]; e++) {
+        PktEdge x;
+        x.startHalfUs = (uint16_t)fmin(fmax((int32_t)(st.edgeTicks[i][e] - first) / tpu * 2, 0), 65535);
+        float p4 = st.edgePulseUs[i][e] / 4;
+        x.pulse4Us = st.edgePulseUs[i][e] <= 0 ? 0 : (uint8_t)fminf(fmaxf(lroundf(p4), 1), 255);
+        memcpy(pkt + len, &x, sizeof x);
+        len += sizeof x;
+      }
+    }
+  }
+  queueSend(pkt, (uint8_t)len, h.h.seq, !likely);
 
   shots++;
   digitalWrite(PIN_LED, HIGH);
@@ -387,7 +422,8 @@ static void sendStatus() {
   s.leanCdeg = (int16_t)lroundf(tl.leanDeg * 100);
   s.rollCdeg = (int16_t)lroundf(tl.rollDeg * 100);
   s.swayTenthDeg = (uint8_t)fminf(tl.swayDeg * 10, 255);
-  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0) | (micPos.on ? 8 : 0) | (btOn ? 16 : 0);
+  s.flags = (tiltPresent() ? 1 : 0) | (settings.tiltZeroed ? 2 : 0) | (g.fix ? 4 : 0) | (micPos.on ? 8 : 0) | (btOn ? 16 : 0) |
+            (captureAllEdges() ? 32 : 0);
   s.sats = g.sats;
   s.micDead = micDead;
   s.micRestLow = captureRestBad();
@@ -518,6 +554,7 @@ static void handlePacket(const uint8_t *buf, int len) {
     if (c->command == 1) tiltZero();
     if (c->command == 6) Serial.println(tiltTipped() ? "learned which way the box faces" : "not learned: zero it plumb first, then tip it back 2 to 25 degrees");
     if (c->command == 2 || c->command == 3) setCrackDown(c->command == 3, true);
+    if (c->command == 7 || c->command == 8) setAllEdges(c->command == 7, true);
     saveSettings();
     PktAck a;
     header(a.h, 'A', h->seq);
@@ -544,7 +581,8 @@ static void handlePacket(const uint8_t *buf, int len) {
 static void showSettings() {
   Tilt tl = tiltNow();
   GpsTime g = gpsTime();
-  Serial.printf("firmware %s | Bluetooth %s | radio set up for a Heltec V4.%d\n", FW, btOn ? "on" : "off", radioBoard());
+  Serial.printf("firmware %s | Bluetooth %s | radio set up for a Heltec V4.%d%s\n", FW, btOn ? "on" : "off", radioBoard(),
+                captureAllEdges() ? " | TEST MODE: every crossing reported (edges off ends it)" : "");
   Serial.printf("pair %u | crack %s | frame %.1f x %.1f mm | temp %.1f C | speed %.0f fps | descent %.2f deg | limit %.0f ft\n",
                 settings.pairId, captureDown() ? "DOWN" : "UP", settings.frameW_mm, settings.frameH_mm, settings.tempC, settings.speedFps,
                 settings.descentDeg, settings.limitFt);
@@ -597,6 +635,7 @@ static void command(String s) {
     Serial.println("limit FT (0 = none) | pair N | zero (frame is plumb now) | tipped (frame is tipped straight back now) | test X Y (inches) | status");
     Serial.println("bt on | bt off (Bluetooth for a firmware update; goes off by itself after 10 min; on by itself for 2 min at power-on)");
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
+    Serial.println("edges on | edges off (test mode: report every time each mic crosses its level, not only the first; hits take longer to send)");
     Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the center, x right, y up, from a photo) | mics off (back to the frame)");
   } else if (s == "show") showSettings();
   else if (s == "mics off") { micPos.on = false; saveMicPos(); showSettings(); }
@@ -616,6 +655,7 @@ static void command(String s) {
   else if (sscanf(s.c_str(), "limit %f", &a) == 1) { settings.limitFt = a; saveSettings(); showSettings(); }
   else if (sscanf(s.c_str(), "pair %f", &a) == 1) { settings.pairId = (uint16_t)a; saveSettings(); showSettings(); }
   else if (s == "crack up" || s == "crack down") { setCrackDown(s == "crack down", true); showSettings(); }
+  else if (s == "edges on" || s == "edges off") { setAllEdges(s == "edges on", true); showSettings(); }
   else if (s == "bt on") btStartUp(BT_WINDOW_MS);
   else if (s == "bt off") btShutDown();
   else if (s == "zero") Serial.println(tiltZero() ? "tilt zeroed: this is plumb" : "no tilt sensor");
@@ -643,9 +683,10 @@ void setup() {
   if (!captureBegin()) Serial.println("CAPTURE FAILED: no mics");
   radioSentHook = captureRadioSent;
   prefs.begin("snapr", true);
-  bool down = prefs.getBool("down", false);
+  bool down = prefs.getBool("down", false), edges = prefs.getBool("edges", false);
   prefs.end();
   setCrackDown(down, false);
+  setAllEdges(edges, false);
   showSettings();
   // just switched on: Bluetooth for 2 min, so it can be updated without the bench box. Not after a restart by itself (an
   // update, a crash, a weak battery): that could be in the middle of shooting.

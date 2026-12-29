@@ -219,7 +219,7 @@ int otaTest(sim::Board &T, sim::Board &B, bool restart) {
   wait(20);
   check(!T.bleOn, "off by itself after 2 min");
   sim::phoneWrite(&B, CMD, "TARGET BT ON"); wait(5);
-  check(T.bleOn && lastStatus().find("\"bt\":1") != std::string::npos && lastStatus().find("\"mics\":0,\"fw\":\"") != std::string::npos,
+  check(T.bleOn && lastStatus().find("\"bt\":1") != std::string::npos && lastStatus().find("\"mics\":0,\"ev\":0,\"fw\":\"") != std::string::npos,
         "TARGET BT ON: on, and the bench's status says so, with the target's version");
   printf("      status is %zu bytes (at most 512)\n", lastStatus().size());
   sim::phoneWrite(&B, CMD, "TARGET BT OFF"); wait(5);

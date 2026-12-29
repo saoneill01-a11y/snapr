@@ -36,6 +36,11 @@ static const uint32_t LOCKOUT_MS = 40;          // then ignore everything (ringi
 // A bang that isn't likely to be a bullet on this frame (blast, noise, poor fit, outside the frame): listen again this soon
 // after its window instead. On a busy range (Dec 27) there were 1-4 bangs a second and 40 ms after each cost real shots.
 static const uint32_t LOCKOUT_SHORT_MS = 12;
+// After the lockout the box still waits for the mics to go quiet: an edge less than QUIET_GAP_US after the one before
+// is the last bang's echo, not a new one. Never longer than QUIET_MAX_MS after the event, so a mic that chatters all the
+// time (level too close to rest) can't make the box deaf. On Dec 27 echoes lasted past 48 ms and were gone by 96. (TUNE)
+static const uint32_t QUIET_GAP_US = 5000;
+static const uint32_t QUIET_MAX_MS = 150;
 static const uint32_t ALL_HEARD_US = 1500;      // all 4 mics have fired: this long after the last one is enough (pulse lengths)
 static const float LIKELY_MARGIN_MM = 100;      // a likely bullet: good fit, and no farther than this outside the mics
 static const uint32_t LOW_GAP_MS = 180;         // after sending anything, leave the bench this long to talk before an unlikely one

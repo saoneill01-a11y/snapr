@@ -13,6 +13,10 @@ struct Chan {
   volatile bool rose;      // and the end edge after it
   volatile uint32_t fall, rise;   // start and end edge (names from crack UP)
   volatile int64_t at;     // esp_timer time of the start edge
+  // test mode "every crossing": all the start edges inside the window (the first one too) and their end edges
+  volatile uint8_t nx, xdone;   // how many; bit i: crossing i has its end edge
+  volatile bool xopen;          // the latest one hasn't ended yet
+  volatile uint32_t xf[PKT_EDGE_MAX], xr[PKT_EDGE_MAX];
 };
 
 // order: g0 mic1, g0 mic2, g0 mic3, g1 mic3 copy, g1 mic4, g1 PPS
@@ -27,6 +31,9 @@ static volatile bool anySeen = false;
 static volatile int64_t firstAt = 0;
 static int64_t takenEnd = 0;              // when the window of the event last taken ended
 static volatile int64_t quietUntil = 0;   // ignore new edges until then (ringing and echoes after an event)
+// ... and after that until the mics have gone quiet (see QUIET_GAP_US in config.h), but not past quietMax
+static volatile int64_t quietMax = 0;
+static volatile int64_t lastEdgeAt = 0;   // the latest start edge on any mic, heard or ignored (only the interrupt uses it)
 static volatile uint32_t ppsTicksG1 = 0, ppsCount = 0;
 static int32_t groupOffset = 0;      // g0 ticks = g1 ticks + groupOffset
 static bool offsetKnown = false;
@@ -34,6 +41,8 @@ static volatile bool softMode = false;   // measuring the offset by software cat
 static volatile bool softSeen = false;
 static volatile uint32_t softValue = 0;
 static volatile bool crackDown = false;  // DOWN: levels set below rest, the comparators rest LOW and go HIGH on a crack
+static volatile bool allEdges = false;   // test mode: keep every crossing
+static inline void forget(Chan &c) { c.seen = false; c.rose = false; c.nx = 0; c.xdone = 0; c.xopen = false; }
 
 static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_event_data_t *e, void *user) {
   Chan *c = (Chan *)user;
@@ -45,20 +54,30 @@ static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_even
     if (e->cap_edge == MCPWM_CAP_EDGE_POS) { ppsTicksG1 = e->cap_value; ppsCount = ppsCount + 1; }
     return false;
   }
+  const bool start = e->cap_edge == (crackDown ? MCPWM_CAP_EDGE_POS : MCPWM_CAP_EDGE_NEG);
+  int64_t now = 0, since = 0;
+  if (start) { now = esp_timer_get_time(); since = now - lastEdgeAt; lastEdgeAt = now; }
   if (!armed) return false;
-  if (e->cap_edge == (crackDown ? MCPWM_CAP_EDGE_POS : MCPWM_CAP_EDGE_NEG)) {
-    int64_t now = esp_timer_get_time();
+  if (start) {
     if (!anySeen && now < quietUntil) return false;
+    // Echoes (Dec 27: 444 of 915 bangs were followed by a second "hit" the instant the lockout ended): while edges keep
+    // coming less than QUIET_GAP_US apart, it's still the last bang ringing on. Start a new event only after a gap.
+    if (!anySeen && now < quietMax && since < (int64_t)QUIET_GAP_US) return false;
     if (anySeen && now - firstAt > (int64_t)EVENT_WINDOW_US) return false;   // too late for this event (the loop can be busy sending)
     if (!c->seen) {
       c->seen = true;
       c->fall = e->cap_value;
       c->at = now;
       if (!anySeen) { anySeen = true; firstAt = now; }
+      if (allEdges) { c->xf[0] = e->cap_value; c->nx = 1; c->xdone = 0; c->xopen = true; }
+    } else if (allEdges && c->nx > 0 && c->nx < PKT_EDGE_MAX) {      // it crossed the level again inside the window
+      c->xf[c->nx] = e->cap_value;
+      c->nx = c->nx + 1;
+      c->xopen = true;
     }
-  } else if (c->seen && !c->rose) {
-    c->rose = true;
-    c->rise = e->cap_value;
+  } else if (c->seen) {
+    if (!c->rose) { c->rose = true; c->rise = e->cap_value; }
+    if (c->xopen) { c->xr[c->nx - 1] = e->cap_value; c->xdone = c->xdone | (uint8_t)(1 << (c->nx - 1)); c->xopen = false; }
   }
   return false;
 }
@@ -140,6 +159,7 @@ bool captureEventReady() {
   if (!armed || !anySeen) return false;
   int64_t now = esp_timer_get_time();
   if (now - firstAt > (int64_t)EVENT_WINDOW_US) return true;
+  if (allEdges) return false;                    // test mode: the whole window, so nothing that comes later is cut off
   // all 4 mics have it and have gone quiet again (their pulse lengths are known: a long one is a blast): no need to
   // wait out the window
   int64_t last = 0;
@@ -161,7 +181,7 @@ void captureTake(ShotTimes &out) {
     out.offsetFresh = true;
   }
   out.mask = 0;
-  for (int i = 0; i < 4; i++) { out.ticks[i] = 0; out.pulseUs[i] = 0; }
+  for (int i = 0; i < 4; i++) { out.ticks[i] = 0; out.pulseUs[i] = 0; out.nEdges[i] = 0; }
   for (int k = 0; k < 5; k++) {
     Chan &c = ch[k];
     if (k == 3 || !c.seen) continue;                 // skip the mic 3 copy
@@ -173,6 +193,12 @@ void captureTake(ShotTimes &out) {
     out.mask |= 1 << c.mic;
     out.ticks[c.mic] = t;
     if (c.rose) out.pulseUs[c.mic] = (float)(uint32_t)(c.rise - c.fall) / ticksPerUs;
+    const int nx = c.nx < PKT_EDGE_MAX ? c.nx : PKT_EDGE_MAX;
+    for (int e = 0; e < nx; e++) {
+      out.edgeTicks[c.mic][e] = c.xf[e] + (c.group == 1 ? (uint32_t)groupOffset : 0);
+      out.edgePulseUs[c.mic][e] = (c.xdone & (1 << e)) ? (float)(uint32_t)(c.xr[e] - c.xf[e]) / ticksPerUs : 0;
+    }
+    out.nEdges[c.mic] = nx;
   }
   out.firstUs64 = firstAt;
   out.firstUs = (uint32_t)firstAt;
@@ -187,7 +213,8 @@ void captureRearm() {
   takenEnd = firstAt + EVENT_WINDOW_US;
   if (now < takenEnd) takenEnd = now;            // taken early: all 4 mics had it
   quietUntil = takenEnd + (int64_t)LOCKOUT_MS * 1000;
-  for (auto &c : ch) { c.seen = false; c.rose = false; }
+  quietMax = takenEnd + (int64_t)QUIET_MAX_MS * 1000;
+  for (auto &c : ch) forget(c);
   anySeen = false;
   armed = true;
 }
@@ -215,7 +242,7 @@ void captureRadioSent() {
   int64_t first = 0;
   for (auto &c : ch) {
     if (c.mic < 0) continue;
-    if (blip[c.mic]) { c.seen = false; c.rose = false; }
+    if (blip[c.mic]) forget(c);
     else if (c.seen && (!any || c.at < first)) { any = true; first = c.at; }
   }
   anySeen = any;
@@ -229,11 +256,20 @@ uint32_t capturePpsCount() { return ppsCount; }
 void captureSetDown(bool down) {
   armed = false;                                 // start clean: an edge half-seen the old way would confuse the next event
   crackDown = down;
-  for (auto &c : ch) { c.seen = false; c.rose = false; }
+  for (auto &c : ch) forget(c);
   anySeen = false;
   armed = true;
 }
 bool captureDown() { return crackDown; }
+
+void captureSetAllEdges(bool on) {
+  armed = false;
+  allEdges = on;
+  for (auto &c : ch) forget(c);
+  anySeen = false;
+  armed = true;
+}
+bool captureAllEdges() { return allEdges; }
 
 uint8_t captureRestBad() {
   uint8_t m = 0;

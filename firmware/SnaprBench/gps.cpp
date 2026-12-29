@@ -96,6 +96,27 @@ static void parseGga(const char *s) {
   }
 }
 
+// Which UTC second each PPS pulse starts: second = pulse count + an offset that stays the same while no pulse is missed.
+// Each RMC line gives a reading of that offset. A line read late (the loop was busy, so the next pulse has already
+// been counted) reads 1 too low, never too high: that put a bench shot exactly 1 s early 4 times in 1,309 on
+// Dec 27, 2026. So the offset is the highest of the last few readings.
+static const int OFFS = 5;
+static int32_t offs[OFFS];
+static int nOffs = 0, iOffs = 0;
+static int32_t wrapDay(int64_t v) { return (int32_t)((v % 86400 + 86400) % 86400); }
+static int32_t pulseOffset(uint32_t sec, uint32_t count) {
+  int32_t d = wrapDay((int64_t)sec - (int64_t)count);
+  offs[iOffs] = d;
+  iOffs = (iOffs + 1) % OFFS;
+  if (nOffs < OFFS) nOffs++;
+  int32_t up = 0;                                  // how far the highest recent reading is above this one
+  for (int i = 0; i < nOffs; i++) {
+    int32_t more = wrapDay((int64_t)offs[i] - d);  // 0 = the same; 1 to 3 = this line was read that many pulses late
+    if (more <= 3 && more > up) up = more;
+  }
+  return wrapDay((int64_t)d + up);
+}
+
 static void parse(const char *s) {
   // $GNRMC,hhmmss.sss,A,...   (A = valid)    $GNGGA,hhmmss,lat,N,lon,E,fix,sats,...
   char f[16];
@@ -106,11 +127,14 @@ static void parse(const char *s) {
     if (strlen(f) >= 6 && st[0] == 'A') {
       uint32_t hh = (f[0] - '0') * 10 + (f[1] - '0'), mm = (f[2] - '0') * 10 + (f[3] - '0'),
                ss = (f[4] - '0') * 10 + (f[5] - '0');
-      now.utcSecOfDay = hh * 3600 + mm * 60 + ss;   // the RMC after a PPS edge names that edge's second
-      now.ppsCount = capturePpsCount();
+      // the RMC after a PPS edge names that edge's second; read late, it's put right by pulseOffset()
+      uint32_t count = capturePpsCount();
+      now.utcSecOfDay = (uint32_t)wrapDay((int64_t)pulseOffset(hh * 3600 + mm * 60 + ss, count) + (int64_t)count);
+      now.ppsCount = count;
       now.fix = true;
     } else {
       now.fix = false;
+      nOffs = iOffs = 0;
     }
   } else if (strncmp(s + 3, "GSV", 3) == 0) {
     // $GPGSV,msgs,msgNo,inView,...   one set per system; add the systems up

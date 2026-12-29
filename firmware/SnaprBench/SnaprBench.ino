@@ -25,7 +25,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.5.8";
+static const char *FW = "0.6.0";
 static const char *FW_MARK = "SNAPR-FW:bench:";   // an update must carry this, so the target box's file is refused
 static const char *DEVICE_NAME = "RB SNAPR %u";     // with the pair number, so two SNAPRs side by side can be told apart
 #define SVC_UUID    "bac90001-31a3-4253-8e7f-46e05b0e1f96"
@@ -105,7 +105,8 @@ static void handleShot(const ShotTimes &st) {
   s.ms = millis() - (uint32_t)((esp_timer_get_time() - st.atUs) / 1000);
   s.pulseUs = st.pulseUs;
   GpsTime g = gpsTime();
-  if (g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 1) {
+  // the GPS's text for the last pulse or two may not have been read yet: the second still follows from the pulse count
+  if (g.fix && st.ppsCount > 0 && st.ppsCount - g.ppsCount <= 3) {
     int64_t since = (int64_t)(int32_t)(st.ticks - st.ppsTicks) / (int64_t)captureTicksPerUs();
     int64_t sec = (int64_t)g.utcSecOfDay + (int64_t)(st.ppsCount - g.ppsCount);
     if (since < 0) { since += 1000000; sec -= 1; }
@@ -128,7 +129,7 @@ static void handleShot(const ShotTimes &st) {
 
 // ---------------------------------------------------------------- hits from the target
 static const int KEEP = 100;                 // hits kept for SYNC after a reconnect
-static char kept[KEEP][280];
+static char kept[KEEP][500];                 // room for the test mode's crossings
 static uint32_t keptN[KEEP];
 static uint32_t hitCount = 0;
 static struct { uint16_t seq; uint32_t ms; } recent[16];
@@ -164,7 +165,7 @@ static void ack(uint16_t seq) {
 }
 
 static void cfgAfterAck();
-static void handleHit(const PktHit &p, uint32_t rxMs) {
+static void handleHit(const PktHit &p, const uint8_t *raw, int len, uint32_t rxMs) {
   ack(p.h.seq);
   cfgAfterAck();
   static uint8_t repeats = 0, deafRun = 0;   // repeats of this hit; hits in a row repeated 4 times (it takes our answer 1-2)
@@ -192,7 +193,7 @@ static void handleHit(const PktHit &p, uint32_t rxMs) {
     if (p.dtQuarterUs[i] == 0xFFFF) o += snprintf(dt + o, sizeof dt - o, "%snull", i ? "," : "");
     else o += snprintf(dt + o, sizeof dt - o, "%s%.1f", i ? "," : "", p.dtQuarterUs[i] / 4.0f);
   }
-  char j[280];
+  char j[500];
   int k = snprintf(j, sizeof j,
                    "{\"n\":%lu,\"x\":%d,\"y\":%d,\"m\":%u,\"f\":%.1f,\"bad\":%d,\"m3\":%d,\"ln\":%.2f,\"rl\":%.2f,"
                    "\"sw\":%.1f,\"dt\":[%s],\"pw\":%u",
@@ -203,6 +204,27 @@ static void handleHit(const PktHit &p, uint32_t rxMs) {
   else if (agoMs >= 0) k += snprintf(j + k, sizeof j - k, ",\"ago\":%ld,\"s\":%lu", agoMs, (unsigned long)lastShot.n);
   // when it crossed, UTC microseconds of the day: Range Book times it against every bench shot, not only the latest (0.5.5)
   if (gpsHit) k += snprintf(j + k, sizeof j - k, ",\"u\":%lu%06lu", (unsigned long)p.utcSecOfDay, (unsigned long)p.usIntoSec);
+  // test mode "every crossing" (0.6.0): the packet's tail, as "e":[[start us, lasted us, start, lasted, ...] for mic 1 to 4]
+  if (len >= (int)sizeof(PktHit) + 4) {
+    const uint8_t *cnt = raw + sizeof(PktHit), *x = cnt + 4;
+    int total = 0;
+    bool good = true;
+    for (int i = 0; i < 4; i++) { if (cnt[i] > PKT_EDGE_MAX) good = false; total += cnt[i]; }
+    if (good && len >= (int)(sizeof(PktHit) + 4 + total * sizeof(PktEdge))) {
+      k += snprintf(j + k, sizeof j - k, ",\"e\":[");
+      for (int i = 0; i < 4; i++) {
+        k += snprintf(j + k, sizeof j - k, "%s[", i ? "," : "");
+        for (int e = 0; e < cnt[i]; e++, x += sizeof(PktEdge)) {
+          PktEdge q;
+          memcpy(&q, x, sizeof q);
+          if (k < (int)sizeof j - 60)   // a Bluetooth value holds about 500 characters: the last ones are left out if it's full
+            k += snprintf(j + k, sizeof j - k, "%s%u,%u", e ? "," : "", (q.startHalfUs + 1) / 2, q.pulse4Us * 4);
+        }
+        k += snprintf(j + k, sizeof j - k, "]");
+      }
+      k += snprintf(j + k, sizeof j - k, "]");
+    }
+  }
   snprintf(j + k, sizeof j - k, ",\"b\":\"%s\"}", bootId);
   int slot = (n - 1) % KEEP;
   strncpy(kept[slot], j, sizeof kept[slot]);
@@ -364,11 +386,11 @@ static void pushStatus() {
     k += snprintf(j + k, sizeof j - k,
                   ",\"t\":{\"age\":%lu,\"rssi\":%.0f,\"bat\":%u,\"ln\":%.2f,\"rl\":%.2f,\"sw\":%.1f,\"tilt\":%u,"
                   "\"gps\":%d,\"sat\":%u,\"dead\":%u,\"low\":%u,\"w\":%u,\"h\":%u,\"temp\":%.1f,\"spd\":%u,"
-                  "\"shots\":%u,\"up\":%lu,\"mics\":%d",
+                  "\"shots\":%u,\"up\":%lu,\"mics\":%d,\"ev\":%d",
                   (unsigned long)((millis() - tgtAtMs) / 1000), tgtRssi, tgt.batteryMv, tgt.leanCdeg / 100.0f,
                   tgt.rollCdeg / 100.0f, tgt.swayTenthDeg / 10.0f, tgt.flags & 3, (tgt.flags & 4) ? 1 : 0, tgt.sats,
                   tgt.micDead, tgt.micRestLow, tgt.frameWMm, tgt.frameHMm, tgt.tempTenthC / 10.0f, tgt.speedFps,
-                  tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0);
+                  tgt.shots, (unsigned long)tgt.uptimeS, (tgt.flags & 8) ? 1 : 0, (tgt.flags & 32) ? 1 : 0);
     if (tgt.fw[0] | tgt.fw[1] | tgt.fw[2])
       k += snprintf(j + k, sizeof j - k, ",\"fw\":\"%u.%u.%u\",\"bt\":%d", tgt.fw[0], tgt.fw[1], tgt.fw[2], (tgt.flags & 16) ? 1 : 0);
     k += snprintf(j + k, sizeof j - k, ",\"rr\":%u}", tgt.radioFix);
@@ -415,7 +437,7 @@ static void handlePacket(const uint8_t *buf, int len, uint32_t rxMs) {
   if (len < (int)sizeof(PktHeader)) return;
   const PktHeader *h = (const PktHeader *)buf;
   if (h->magic != PKT_MAGIC || h->version != PKT_VERSION || h->pairId != pairId) return;
-  if (h->type == 'H' && len >= (int)sizeof(PktHit)) handleHit(*(const PktHit *)buf, rxMs);
+  if (h->type == 'H' && len >= (int)sizeof(PktHit)) handleHit(*(const PktHit *)buf, buf, len, rxMs);
   else if (h->type == 'S' && len >= PKT_STATUS_OLD) {
     ack(h->seq);                               // so the target knows it's being heard (0.5.7)
     cfgAfterAck();
@@ -473,6 +495,7 @@ static void handleCommand(char *s) {
     Serial.println("LEVEL ON (the target sends its tilt 3 times a second; stops 12 s after the last ON) | LEVEL OFF");
     Serial.println("TARGET BT ON | TARGET BT OFF (the target box's Bluetooth, for a firmware update; off by itself after 10 min)");
     Serial.println("CRACK UP | CRACK DOWN (this box and the target; DOWN: set the pots below rest)");
+    Serial.println("EDGES ON | EDGES OFF (test mode at the target: each hit also lists every time each mic crossed its level, \"e\")");
     Serial.println("MICS x1 y1 x2 y2 x3 y3 x4 y4 (mm from the center, x right, y up; from a photo) | MICS OFF (back to w x h)");
   } else if (!strcmp(word, "SET") || !strcmp(word, "ZERO") || !strcmp(word, "TIPPED")) {
     cfgBlank(cfgOut);
@@ -535,6 +558,15 @@ static void handleCommand(char *s) {
     } else if (!strcmp(on, "OFF")) {
       if (levelOn) { levelOn = false; levelOffs = 4; levelAskMs = millis() - 1000; Serial.println("live tilt off"); }
     } else Serial.println("LEVEL ON or LEVEL OFF");
+  } else if (!strcmp(word, "EDGES")) {
+    char on[8] = "";
+    sscanf(rest, " %7s", on);
+    for (char *p = on; *p; p++) *p = toupper(*p);
+    if (strcmp(on, "ON") && strcmp(on, "OFF")) { Serial.println("EDGES ON or EDGES OFF"); return; }
+    cfgBlank(cfgOut);
+    cfgOut.command = !strcmp(on, "ON") ? 7 : 8;
+    cfgSend();
+    Serial.printf("target asked to switch the test mode (every crossing) %s\n", cfgOut.command == 7 ? "on" : "off");
   } else if (!strcmp(word, "TARGET")) {
     char what[8] = "", on[8] = "";
     sscanf(rest, " %7s %7s", what, on);
@@ -673,7 +705,7 @@ void loop() {
   }
   if (locked && (int32_t)(millis() - rearmAt) >= 0) { locked = false; captureRearm(); }
   gpsPoll();
-  uint8_t buf[64];
+  uint8_t buf[PKT_HIT_MAX + 8];
   int n = radioReceive(buf, sizeof buf);
   if (n > 0) handlePacket(buf, n, millis());
   cfgResend();

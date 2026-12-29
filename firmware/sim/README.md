@@ -39,3 +39,9 @@ Not tested here: radio range, real comparator pulses, the MPU-6050 code, how lon
 
 `--others N`: a busy range, N other shooters' choppy muzzle blasts a second at the target (as recorded Dec 27). Prints how many of our
 own shots reach the phone in the right place, how fast, and how many settings were answered. Add `--loss 0.4` for a poor radio link.
+Add `--ring 60` for echoes: after every bang the target's mics keep firing for 60 ms (on Dec 27 about half of all "hits" were
+echoes, caught the instant the box listened again). "hits in all" then shows how much junk reaches the phone.
+`--edges`: the phone switches the target's test mode on (EDGES ON); every hit must then list each mic's crossings, the first
+equal to its `dt`. Add `--ring 3 --ring-gap 300` to give each mic several crossings.
+`--gps-late 0.3`: 3 in 10 of the GPS's seconds have their text read only after the next pulse, as when the loop is busy. Before
+0.5.9 that stamped a shot exactly 1 s early (4 of 1,309 bench shots on Dec 27); the run fails on any wrong time of flight.

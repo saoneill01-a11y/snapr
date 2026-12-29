@@ -25,6 +25,14 @@ Every packet starts with the same 7-byte header; a box ignores packets whose `pa
 | usIntoSec | u32 | GPS: microseconds into that second |
 | batteryMv | u16 | |
 
+### Test mode "every crossing" (0.6.0)
+Switched on with config command 7 (off: 8; bench `EDGES ON` / `EDGES OFF`, target USB `edges on` / `edges off`; kept in
+flash under its own key "edges"; status `flags` bit 5). A hit packet then has a tail right behind the 39 bytes: 4 counts
+(mic 1 to 4, at most 6 each), then that many 3-byte entries for mic 1, mic 2, mic 3, mic 4: `startHalfUs` u16 (after the
+event's first edge, 0.5 us) and `pulse4Us` u8 (how long the signal stayed across the trigger level, in 4 us steps; 0 = it
+hadn't ended inside the window, 255 = 1020 us or more). Every crossing inside the 8 ms window is listed, the first one too.
+In this mode the target always waits out the whole window. Up to 115 bytes, about 160 ms on air instead of 67.
+
 ## 'S' status (target -> bench, 36 bytes): every 30 s for the first 5 min, then every 2 min; also after a config and when a mic starts or stops missing shots; not acked
 batteryMv u16, leanCdeg i16, rollCdeg i16, swayTenthDeg u8, flags u8 (bit 0 tilt sensor found, bit 1 tilt zeroed,
 bit 2 GPS fix, bit 3 mic positions from a photo, bit 4 Bluetooth on for an update), sats u8, micDead u8 (bits 0-3: missed the last 3 shots the others heard), micRestLow u8 (bits 0-3:

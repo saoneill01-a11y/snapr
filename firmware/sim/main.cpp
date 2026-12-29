@@ -53,6 +53,9 @@ struct Opts {
   bool down = false;             // the mics' signal jumps DOWN: comparators rest LOW, pulse HIGH; phone sends CRACK DOWN
   int stuck = 0;                 // --stuck-target / --stuck-bench: 40 s in, the target's radio goes deaf (1) / the bench's stops sending (2)
   double others = 0;             // --others N: other shooters' muzzle blasts at the target, N a second (a busy range)
+  bool edges = false;            // --edges: the phone switches the target's test mode on: every hit lists every crossing
+  double gpsLate = 0;            // --gps-late P: this share of the GPS's text lines is read after the NEXT pulse (the loop was busy)
+  double ringMs = 0, ringGapUs = 400;   // --ring MS: after every bang the target's mics keep giving choppy edges this long (echoes)
   double busyMs = 0;             // --busy: make the target send a status this often (shots land during sends)
   int level = 0;                 // --level: the phone asks for live tilt through the first shots, then stops it (1) or vanishes (2)
   double distMin = 0;            // --dist: keep running this many minutes after the shots and check the GPS distance
@@ -78,10 +81,14 @@ static void usage() {
          "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
          "  --stuck-target / --stuck-bench   40 s in, the target's radio goes deaf / the bench's stops sending: they must fix it themselves\n"
          "  --others N     a busy range: N other shooters' choppy muzzle blasts a second; counts how many of ours get through\n"
+         "  --ring MS      echoes: after every bang the target's mics keep firing for MS ms (Dec 27: over 48, under 96)\n"
+         "  --ring-gap US  ... about this far apart (default 400 us)\n"
          "  --busy MS      the target sends a status every MS ms during the shots, so some land as it sends\n"
          "  --ota          try firmware updates on both boxes instead of shooting (good, broken off, wrong file ...)\n"
          "  --ota-restart  the target restarted by itself: its Bluetooth must stay off\n"
          "  --dist MIN     run MIN more minutes after the shots (GPS averaging) and check the distance to the target\n"
+         "  --edges        test mode: the phone sends EDGES ON, each hit must list every crossing of every mic (add --ring 3)\n"
+         "  --gps-late P   this share of the GPS's seconds have their text read after the next pulse (1 s time slip, Dec 27)\n"
          "  --gps-err C O  GPS error shared by both boxes / each box's own, meters (default 2 0.6)\n"
          "  -v             print everything both boards print, every packet and every Bluetooth message\n");
 }
@@ -160,7 +167,11 @@ static void scheduleGps(sim::Board *b, int ppsPin, double fixAfterS, int64_t end
       text = nmea(std::string("GNRMC,") + tm + ",V,,,,,,,091226,,,N") +
              nmea(std::string("GNGGA,") + tm + ",,,,,0,00,99.9,,,,,,");
     }
-    int64_t at = (int64_t)(secNs + sim::uniform(250, 450) * MS);
+    // read late: after the next pulse has been counted (never two late ones in a row, so the next line still comes after it)
+    static std::map<sim::Board *, bool> wasLate;
+    const bool late = O.gpsLate > 0 && !wasLate[b] && sim::uniform(0, 1) < O.gpsLate;
+    wasLate[b] = late;
+    int64_t at = (int64_t)(secNs + (late ? sim::uniform(1010, 1150) : sim::uniform(250, 450)) * MS);
     sim::at(at, b, [b, text] { b->gps->simFeed(text); });
   }
 }
@@ -171,6 +182,19 @@ static void pulse(sim::Board *b, int pin, double tNs, double widthUs) {
   sim::at((int64_t)tNs, b, [b, pin, tNs, on] { sim::pinEdge(b, pin, on, tNs); });
   double up = tNs + widthUs * 1000;
   sim::at((int64_t)up, b, [b, pin, up, off] { sim::pinEdge(b, pin, off, up); });
+}
+
+// --ring: echoes. On Dec 27 the mics were still firing when the target listened again 48 ms after a bang (not at 96 ms).
+static void ring(sim::Board *b, int pin, double tNs) {
+  if (O.ringMs <= 0) return;
+  double t = tNs + 250e3, end = tNs + O.ringMs * 1e6;
+  for (;;) {
+    t += -log(sim::uniform(1e-9, 1)) * O.ringGapUs * 1000;
+    if (t > end) break;
+    double w = sim::uniform(25, 150);
+    pulse(b, pin, t, w);
+    t += w * 1000 + 5000;
+  }
 }
 
 // where the mics really are, meters: the frame rectangle, or with --mics an odd quad on a ~6 ft target
@@ -207,6 +231,7 @@ static void scheduleShot(Shot &s, sim::Board *T, sim::Board *B) {
     double t = s.crossNs + (along / V + rho * k) * 1e9 + cmpNs + sim::gauss(O.jitterUs * 1000);   // +3 us comparator
     s.crackFirstNs = fmin(s.crackFirstNs, t);
     pulse(T, tgt::PIN_MIC[i], t, sim::uniform(80, 200));
+    ring(T, tgt::PIN_MIC[i], t);
   }
   // target: the muzzle blast, straight from the shooter (on the frame's axis, R away)
   for (int i = 0; i < 4; i++) {
@@ -225,8 +250,11 @@ static void otherBlast(double atNs, sim::Board *T) {
   micLayout(mic);
   double a = sim::uniform(-20, 20) * DEG, e = sim::uniform(-3, 3) * DEG, rough = sim::uniform(0, 1) < 0.6 ? 120e3 : 4e3;
   for (int k = 0; k < 2; k++) {
-    for (int i = 0; i < 4; i++)
-      pulse(T, tgt::PIN_MIC[i], atNs + (mic[i][0] * sin(a) + mic[i][1] * sin(e)) / c * 1e9 + 1e6 + sim::gauss(rough), sim::uniform(25, 150));
+    for (int i = 0; i < 4; i++) {
+      double at = atNs + (mic[i][0] * sin(a) + mic[i][1] * sin(e)) / c * 1e9 + 1e6 + sim::gauss(rough);
+      pulse(T, tgt::PIN_MIC[i], at, sim::uniform(25, 150));
+      ring(T, tgt::PIN_MIC[i], at);
+    }
     if (sim::uniform(0, 1) < 0.5) break;
     atNs += sim::uniform(20, 90) * MS;
     rough = 150e3;
@@ -268,6 +296,10 @@ int main(int argc, char **argv) {
     else if (a == "--stuck-bench") O.stuck = 2;
     else if (a == "--others") O.others = next();
     else if (a == "--busy") O.busyMs = next();
+    else if (a == "--ring") O.ringMs = next();
+    else if (a == "--gps-late") O.gpsLate = next();
+    else if (a == "--edges") O.edges = true;
+    else if (a == "--ring-gap") O.ringGapUs = next();
     else if (a == "--level") O.level = 1;
     else if (a == "--level-lost") O.level = 2;
     else if (a == "--dist") O.distMin = next();
@@ -328,6 +360,7 @@ int main(int argc, char **argv) {
     sim::phoneWrite(CMD, c);
   });
   sim::at(7 * S, &B, [] { sim::phoneWrite(CMD, "ZERO"); });                // frame is plumb now
+  if (O.edges) sim::at(16 * S, &B, [] { sim::phoneWrite(CMD, "EDGES ON"); });
   if (!O.down && !O.mics) sim::at(14 * S, &B, [] { sim::phoneWrite(CMD, "TIPPED"); });
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
@@ -426,6 +459,39 @@ int main(int argc, char **argv) {
     } else if (O.loss == 0 && tf + bf) fail("a radio was restarted for nothing");
   }
 
+  if (O.edges) {   // test mode: every hit lists each mic's crossings, and a mic's first one is its "dt"
+    int with = 0, total = 0, most = 0;
+    for (auto &h : hits) {
+      size_t e = h.json.find("\"e\":[["), d = h.json.find("\"dt\":[");
+      if (e == std::string::npos) { fail("hit %d has no list of crossings: %s", (int)h.n, h.json.c_str()); continue; }
+      with++;
+      const char *q = h.json.c_str() + e + 5, *dq = h.json.c_str() + d + 6;
+      for (int m = 0; m < 4 && *q == '['; m++) {
+        q++;
+        double dt = strncmp(dq, "null", 4) ? atof(dq) : -1;
+        while (*dq && *dq != ',' && *dq != ']') dq++;
+        if (*dq == ',') dq++;
+        int n = 0;
+        while (*q && *q != ']') {
+          double start = atof(q);
+          if (n == 0 && dt >= 0 && fabs(start - dt) > 1) fail("hit %d mic %d: first crossing %.0f us but dt %.1f", (int)h.n, m + 1, start, dt);
+          while (*q && *q != ',' && *q != ']') q++;
+          if (*q == ',') q++;
+          while (*q && *q != ',' && *q != ']') q++;   // how long it lasted
+          if (*q == ',') q++;
+          n++;
+        }
+        if ((dt >= 0) != (n > 0)) fail("hit %d mic %d: %d crossings but dt %s", (int)h.n, m + 1, n, dt >= 0 ? "set" : "null");
+        total += n; most = n > most ? n : most;
+        if (*q == ']') q++;
+        if (*q == ',') q++;
+      }
+      if (h.json.size() > 500) fail("hit %d: %d characters, too long for one Bluetooth value", (int)h.n, (int)h.json.size());
+    }
+    if (lastStatus.find("\"ev\":1") == std::string::npos) fail("the status doesn't say the test mode is on");
+    printf("test mode: %d of %d hits list their crossings, %.1f a hit, at most %d on one mic\n", with, (int)hits.size(),
+           with ? (double)total / with : 0.0, most);
+  }
   printf("\n shot | truth x, y (in)  | SNAPR x, y (in)   | error (in) | time of flight: truth / SNAPR (us) | note\n");
   printf("------+-------------------+-------------------+------------+------------------------------------+------\n");
   const double posTol = 0.05 + 0.6 * O.jitterUs, tofTol = 3 + 3 * O.jitterUs;

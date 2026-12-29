@@ -7,6 +7,7 @@
 // Both timers run from the same clock, so the offset never drifts; the last good one is kept if mic 3 is out.
 #pragma once
 #include <Arduino.h>
+#include "radio.h"   // PKT_EDGE_MAX
 
 struct ShotTimes {
   uint8_t mask;            // bit i set: mic i+1 fired
@@ -17,6 +18,10 @@ struct ShotTimes {
   uint32_t ppsTicks;       // last GPS PPS edge, group-0 ticks (valid if ppsCount > 0)
   uint32_t ppsCount;
   bool offsetFresh;        // the group offset was measured on this shot
+  // test mode "every crossing": each time a mic's signal crossed the trigger level inside the window, the first included
+  uint8_t nEdges[4];                       // 0 with the mode off
+  uint32_t edgeTicks[4][PKT_EDGE_MAX];     // each start, group-0 ticks
+  float edgePulseUs[4][PKT_EDGE_MAX];      // how long it lasted; 0 = hadn't ended when the event was taken
 };
 
 bool captureBegin();
@@ -31,4 +36,8 @@ uint8_t captureRestBad();            // bit i: mic i+1's comparator is in its cr
 // outputs rest LOW and go HIGH. Same wiring either way: only the pot setting and the edge we time change.
 void captureSetDown(bool down);
 bool captureDown();
+// Test mode (0.6.0): keep every crossing of each mic inside the window (up to PKT_EDGE_MAX), and always wait the whole
+// window. For seeing whether frame noise comes ahead of the crack and whether the crack still shows behind it.
+void captureSetAllEdges(bool on);
+bool captureAllEdges();
 uint32_t capturePpsCount();

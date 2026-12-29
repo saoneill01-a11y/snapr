@@ -26,13 +26,22 @@ struct PktHit {
   uint32_t usIntoSec;   // GPS: microseconds into that second
   uint16_t batteryMv;
 };
+// Test mode "every crossing" (0.6.0, target `edges on`, bench `EDGES ON`): a hit packet then carries a tail right behind
+// PktHit: 4 counts (mic 1 to 4, at most PKT_EDGE_MAX each), then that many PktEdge for mic 1, mic 2, mic 3, mic 4. Each is
+// one time the mic's signal crossed the trigger level inside the event's window; the first of a mic is its dtQuarterUs.
+struct PktEdge {
+  uint16_t startHalfUs; // after the event's first edge, 0.5 us
+  uint8_t pulse4Us;     // how long it stayed across, in 4 us steps: 0 = hadn't ended in the window, 255 = 1020 us or more
+};
+static const int PKT_EDGE_MAX = 6;
+static const int PKT_HIT_MAX = sizeof(PktHit) + 4 + 4 * PKT_EDGE_MAX * sizeof(PktEdge);
 struct PktStatus {
   PktHeader h;
   uint16_t batteryMv;
   int16_t leanCdeg, rollCdeg;
   uint8_t swayTenthDeg;
   uint8_t flags;        // bit0 tilt sensor found, bit1 tilt zeroed, bit2 GPS fix, bit3 mic positions from a photo,
-                        // bit4 Bluetooth on for an update
+                        // bit4 Bluetooth on for an update, bit5 test mode "every crossing" on (0.6.0)
   uint8_t sats;
   uint8_t micDead;      // bits 0-3: mic missed the last 3 shots the others heard
   uint8_t micRestLow;   // bits 0-3: comparator LOW at rest (trigger level too close to rest)
@@ -59,6 +68,7 @@ struct PktConfig {
   uint8_t command;              // 0 none, 1 zero tilt (frame is plumb now), 2 crack UP, 3 crack DOWN,
                                 // 4 Bluetooth on for 10 min (firmware update), 5 Bluetooth off,
                                 // 6 the frame is tipped straight back now: learn which way the box faces (0.5.2)
+                                // 7 / 8 test mode "every crossing" on / off (0.6.0)
 };
 // mic positions measured from a photo (Range Book's marker caps, Dec 11); acked like a config
 struct PktMics {

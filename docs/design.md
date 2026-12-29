@@ -403,6 +403,16 @@ mic signal UP (bench test confirms): mic on each comparator's - input, pot on it
   the hit is being sent and the muzzle blast is still caught; changed Dec 9 after the shot simulator found blasts
   lost). Muzzle blasts are recognized (long pulses) and ignored: not sent to the bench (Sean, Dec 9: GPS gives the
   time of flight, and the blast isn't reliable at distance, suppressed or beside other shooters).
+  **Echoes (Dec 29, target 0.5.8):** on Dec 27, 444 of 915 bangs were followed by a second "hit" 48 ms later, the instant
+  the lockout ended: the mics were still firing on echoes. After the lockout the box now also waits until no mic has
+  fired for 5 ms (`QUIET_GAP_US`), at most 150 ms after the event (`QUIET_MAX_MS`), before a new event can start.
+  Simulator `--others 2 --ring 60`: junk hits about halved, a few more of our own shots through.
+  **Test mode "every crossing" (Dec 29, fw 0.6.0, both boxes):** normally only the FIRST time each mic's signal crosses
+  the trigger level is kept, so frame noise that arrives ahead of the crack hides the crack. With `EDGES ON` (Range Book:
+  Settings, Test mode) the target keeps up to 6 crossings per mic inside the 8 ms window, with how long each lasted, and
+  sends them behind the hit; the bench passes them on as `"e"` (PROTOCOL.md), Range Book shows "fired 2/1/3/1" in the
+  shot log and writes them to the CSV. For the no-sheet test: is there anything ahead of the crack, how far ahead, and
+  does the crack still show behind it. Hits take about 160 ms on air instead of 67. Simulator `--edges`.
 - **Solver** (`solver.cpp`, same maths as `docs/sim/`): float grid start +/- 4 m, then Gauss-Newton from the best 4
   grid points and from each mic's own spot (hits within ~2 in of a mic sat on a crease and the single-start solver
   got them wrong by up to 5 in; found by the Mac test `firmware/SnaprTarget/test/solver_test.cpp`). With 3 mics a far
@@ -411,6 +421,10 @@ mic signal UP (bench test confirms): mic on each comparator's - input, pot on it
   gets the tilt at its instant; sway over 4 s. `zero` command (or config packet) stores "up" with the frame plumb.
   Assumes the board sits in the slot with its X axis pointing at the back wall (check: lean the frame back, the lean
   should go +).
+- **GPS second (Dec 29, fw 0.5.9, both boxes):** the second belonging to a pulse = pulse count + an offset. Each RMC line
+  gives a reading of that offset; a line read late (after the next pulse was counted) reads 1 too low, never too high, so
+  the highest of the last 5 readings is used. Before, a late line put a shot exactly 1 s early (4 of 1,309 bench shots on
+  Dec 27). A shot is also stamped when the text for the last pulse or two hasn't been read yet. Simulator `--gps-late`.
 - **GPS** (`gps.cpp`): PPS edge timed by capture, UTC second from the RMC sentence; each hit carries the GPS time the
   bullet crossed the plane (for time of flight). **Radio**: 915 MHz SF9 500 kHz, ~21 dBm with the V4's front end;
   hits sent one at a time, each resent until the bench acks (3 tries); status every 30 s for
