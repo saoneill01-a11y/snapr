@@ -1,7 +1,9 @@
 # SNAPR
 
 **S**upersonic **N**eighborhood **A**coustic **P**osition **R**ecorder: an acoustic target for Range Book, BLIPR's
-sibling. Named Dec 7, 2026. Status: **first target box being built (Dec 2026); not yet tested on the range.**
+sibling. Named Dec 7, 2026. Status: **both boxes and the frame are built; first range test Dec 27, 2026. Shots were
+heard and timed, but the hit positions came out wrong: a plastic sheet tied to the frame carried sound to the mics ahead
+of the crack. Not working yet; the next test is with nothing on the frame.**
 
 A supersonic bullet drags a cone-shaped shock wave (the "snap"). Four small mics around the target hear it at slightly
 different times; from those time differences SNAPR works out where the bullet went through, on the paper or as a miss,
@@ -14,7 +16,7 @@ the bench, plus BLIPR's muzzle velocity, it also gets the time of flight, the di
 | `docs/hit_math.md` | The hit-position maths, checked in simulation |
 | `docs/parts.md`, `docs/parts_ordered.xlsx` | Parts list, prices and bill of materials |
 | `docs/Build Guides/SNAPR Target Box Build Guide.docx` | Picture guide: the 4-mic target box (wiring and box) |
-| `docs/Build Guides/SNAPR Target Frame Guide.docx` | Picture guide: the 24 x 36 in PVC frame, sheet and range setup |
+| `docs/Build Guides/SNAPR Target Frame Guide.docx` | Picture guide: the 24 x 36 in PVC frame, where the paper goes, range setup |
 | `docs/Build Guides/SNAPR Shooting Bench Box Guide.docx` | Picture guide: the receiver box at the shooting bench |
 | `docs/Build Guides/SNAPR Bench Test Guide (breadboard).docx` | Optional first test of one mic on a breadboard |
 | `docs/cad/` | Printable parts (boxes, frame fittings, mic covers, brackets) |

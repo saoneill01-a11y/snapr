@@ -577,8 +577,12 @@ table([["What happens", "Check"],
        ["Acts up when the battery is low", "Charge it: the chip needs the battery above about 3.4 V"]],
       [2.5, 3.9])
 tip("The first shots at the range show it. Hits that land where the bullet went: it's UP, nothing to do. Hits all "
-    "over the place, or most lines saying bad fit: send CRACK DOWN from the bench box (it sets the target too), "
-    "then set all four levels 0.22 V BELOW rest (section 6).", label="UP or DOWN: ")
+    "over the place, or most lines saying poor fit: first make sure nothing the bullet goes through touches the "
+    "frame. On the first range day (Dec 27, 2026) that was the cause: a plastic sheet tied to the pipes carried sound "
+    "to the mics, and UP or DOWN had nothing to do with it (Target Frame Guide, job 7). Only if the frame is bare "
+    "and the hits are still scattered: send CRACK DOWN from the bench box (it sets the target too), then set all four "
+    "levels 0.22 V BELOW rest (section 6). As of Dec 29, 2026 neither way has been proven on a real crack.",
+    label="UP or DOWN: ")
 doc.add_page_break()
 # ---------------------------------------------------------------- 8 box
 doc.add_heading("8. Put it in the box", 1)

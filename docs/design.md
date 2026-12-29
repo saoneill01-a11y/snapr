@@ -1,6 +1,19 @@
 # SNAPR design notes (from the Dec 7, 2026 discussion)
 
-All numbers are estimates from that talk, not measurements. Nothing is built yet.
+The numbers in the early sections are estimates from that talk, not measurements. Since then both boxes and the frame
+have been built and shot at once (Dec 27, 2026): see "First range day" just below, and the dated notes further down.
+
+## First range day (Dec 27, 2026) and what it changed
+- Shots were heard and timed, but hits came out 3 to 6 in too close to the middle. The mics fired BEFORE the crack
+  could reach them through the air (two shots at the top right: mic 4 only 53 us after mic 2, where air needs about
+  575 us). Sound ran through the plastic sheet zip-tied to the pipes, and maybe through the pipes, to the mics.
+  Shots beside the frame (missing the sheet) were off too: the far mics fired 100 to 450 us early.
+- So nothing the bullet goes through may touch the frame: the paper goes on a stand of its own about a foot behind it
+  (frame guide, job 7). The notes below that say the sheet is tied to the pipes are history. Whether the pipes alone
+  carry sound isn't known yet: the next test needs dots 3 to 4 in from an upright, not only near the middle.
+- The trigger is very sensitive (about a hand clap at 6 in; a crack is far louder), so echoes and other shooters'
+  bangs set it off too. Since then: the target waits for the mics to go quiet (0.5.8), Range Book's time window is
+  tighter, a one-second GPS slip is fixed (0.5.9), and the radio's amplifier is switched to sending on the V4.3 board.
 
 ## How it works
 - A supersonic bullet's shock-wave cone reaches 4 sensors at slightly different times. The time differences, the speed
@@ -439,7 +452,8 @@ PVC frame on the printed fittings already modeled (`docs/cad/pvc/`): 2 elbows on
   one piece from the feet, through the Ts, into the elbows.
 - Feet: a store-bought 1" T at the bottom of each upright with two 10 in legs (front and back), dry-fitted, a sandbag
   on each back leg. Where stakes are allowed, 1/2" rebar inside the uprights instead.
-- The 2 x 3 ft plastic sheet is zip-tied behind all four pipes (its edges land on the pipe centers; holes ~1 in in
+- **Changed Dec 29, 2026: no sheet on the frame** (see "First range day" at the top). As first planned:
+  the 2 x 3 ft plastic sheet is zip-tied behind all four pipes (its edges land on the pipe centers; holes ~1 in in
   from each edge clear the pipe), ~1 in behind the mics. Paper (11 x 17) in the middle: 6.5 in clear of each upright.
   Sheet in FRONT also works (Sean will do this, Dec 10; guide stays "behind"): cut the corners away so no pod is
   covered (a sheet over a sound hole muffles the crack). Paper depth doesn't matter: 1.5 in in front or behind the

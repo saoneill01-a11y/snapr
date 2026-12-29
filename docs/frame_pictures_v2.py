@@ -2,6 +2,8 @@
   frame_v2_parts.png    : the whole frame from the bench, every part numbered (same numbers as the guide's table)
   frame_v2_cutlist.png  : the two 10 ft sticks, each piece numbered, large
   frame_v2_assembly.png : putting it together, three numbered steps
+  frame_v2_paper.png    : seen from above: the paper on a stand of its own behind the frame (Dec 29, 2026: on the first
+                          range day the sheet tied to the pipes carried sound to the mics and the hits came out wrong)
 Sizes as in make_frame_doc.py and design.md "Frame plan" (24 x 36 in, 1" PVC). The old pictures
 (frame_pictures.py) are left as they were; the feet, marking and sheet pictures are reused as they are.
 Needs pillow.  Run from docs/: python frame_pictures_v2.py"""
@@ -11,6 +13,7 @@ PIPE, PIPE_E = (232, 232, 226), (120, 120, 112)
 FIT, FIT_E = (235, 125, 40), (130, 60, 10)
 SHEET, SHEET_E = (205, 165, 105), (140, 105, 55)
 FOOT, FOOT_E = (200, 200, 196), (100, 100, 96)
+STAND, STAND_E = (170, 140, 100), (110, 85, 50)
 GROUND = (190, 220, 160)
 MIC = (150, 80, 190)
 BOXC = (70, 110, 190)
@@ -57,12 +60,12 @@ def parts():
     XL, XR, YT = 840, 840 + 24 * S, 170        # pipe center lines (the mic points)
     YB = YT + 36 * S
     YG = YT + 64 * S + 40                      # ground
-    # sheet behind (corners cut 2 1/2 in)
-    c = 2.5 * S
-    p.d.polygon([(XL + c, YT), (XR - c, YT), (XR - c, YT + c), (XR, YT + c), (XR, YB - c), (XR - c, YB - c),
-                 (XR - c, YB), (XL + c, YB), (XL + c, YB - c), (XL, YB - c), (XL, YT + c), (XL + c, YT + c)],
-                fill=SHEET, outline=SHEET_E)
+    # the paper's own stand, behind the frame and not touching it: a backer on two legs (Dec 29: nothing the bullet
+    # hits may touch the frame)
     cx, cy = (XL + XR) / 2, (YT + YB) / 2
+    for x in (cx - 6 * S, cx + 6 * S):
+        p.d.rectangle([x - 9, cy, x + 9, YG], fill=STAND, outline=STAND_E, width=3)
+    p.d.rectangle([cx - 8 * S, cy - 11 * S, cx + 8 * S, cy + 11 * S], fill=SHEET, outline=SHEET_E, width=3)
     p.d.rectangle([cx - 5.5 * S, cy - 8.5 * S, cx + 5.5 * S, cy + 8.5 * S], fill="white", outline=(150, 150, 150), width=3)
     for r, col in ((80, (30, 30, 30)), (50, "white"), (24, (30, 30, 30))):
         p.d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col)
@@ -93,8 +96,8 @@ def parts():
     callout(p, 4, (XL - 30, YT + 10), (480, YT + 70), "Printed elbows (2)\nmics 1 and 2", "r")
     callout(p, 5, (XL - 30, YB + 10), (480, YB - 60), "Printed Ts: left\nand right, mics 3, 4", "r")
     callout(p, 6, (XL - 34, YG - 26), (480, YG - 60), "Feet (2): store T,\ntwo 10 in legs", "r")
-    callout(p, 7, (XR - 40, YT + 200), (1700, YT + 230), "Plastic sheet\nbehind the pipes", "l")
-    callout(p, 8, (cx + 5.5 * S, cy - 160), (1700, YT + 420), "11 x 17 paper\non the sheet", "l")
+    callout(p, 7, (cx + 8 * S, cy - 9.5 * S), (1700, YT + 230), "Backer on its own stand,\nbehind, touching nothing", "l")
+    callout(p, 8, (cx + 5.5 * S, cy - 100), (1700, YT + 420), "11 x 17 paper\non the backer", "l")
     callout(p, 9, (bx0 + 4.6 * S, by0 + 50), (1700, by0 + 120), "Target box on its\nbracket, behind", "l")
     p.text((1200, YG + 80), "Seen from the bench. M1 to M4: the mics. Cables (not drawn) run along the back of the pipes to the box.", 32, fill=GREY, anchor="mm")
     return p.save("frame_v2_parts.png")
@@ -172,8 +175,59 @@ def assembly():
     return p.save("frame_v2_assembly.png")
 
 
+def paper():
+    """Seen from above: bench at the bottom, the frame, then the paper on its own stand about a foot behind."""
+    p = Pic(2400, 1500)
+    S = 34                                     # px per inch
+    cx, yf = 1200, 880                         # frame: the pipes' line
+    XL, XR = cx - 12 * S, cx + 12 * S
+    yb = yf - 12 * S                           # backer, 12 in behind
+    p.text((cx, 60), "Seen from above", 44, True, anchor="mm")
+    # the bullet's path
+    p.d.line([(cx, 1380), (cx, yb - 150)], fill=RED_L, width=8)
+    p.d.polygon([(cx - 22, yb - 140), (cx + 22, yb - 140), (cx, yb - 190)], fill=RED_L)
+    p.text((cx + 40, 1330), "bullet, from your bench", 36, fill=RED_L)
+    # the frame: top pipe seen from above, the uprights' ends, mics on the front
+    pipe(p, XL, yf, XR, yf, 40)
+    for n, x in ((1, XL), (2, XR)):
+        block(p, x, yf, 76)
+        p.d.ellipse([x - 13, yf + 38, x + 13, yf + 64], fill=(40, 40, 40))
+        p.text((x + (60 if n == 1 else -60), yf + 62), "mics %d and %d" % (n, n + 2), 34, True, fill=MIC,
+               anchor="lm" if n == 1 else "rm")
+    # the frame's feet: legs front and back
+    for x in (XL, XR):
+        p.d.rectangle([x - 14, yf - 10 * S, x + 14, yf + 10 * S], outline=FOOT_E, width=3)
+    block(p, XL, yf, 76); block(p, XR, yf, 76)
+    p.text((XR + 70, yf), "The frame: only the mics,", 36, True)
+    p.text((XR + 70, yf + 46), "the box and their cables on it", 36, fill=GREY)
+    p.text((XR + 70, yf + 10 * S - 10), "frame's legs", 30, fill=GREY)
+    # the backer on its own stand, between the frame's back legs but not touching them
+    bw = 8 * S
+    p.d.rectangle([cx - bw, yb - 10, cx + bw, yb + 10], fill=SHEET, outline=SHEET_E, width=3)
+    p.d.rectangle([cx - 5.5 * S, yb + 10, cx + 5.5 * S, yb + 18], fill="white", outline=(120, 120, 120), width=2)
+    for x in (cx - 6 * S, cx + 6 * S):
+        p.d.rectangle([x - 12, yb - 7 * S, x + 12, yb + 7 * S], fill=STAND, outline=STAND_E, width=3)
+    p.text((cx + bw + 190, yb - 80), "The paper on a backer with a", 36, True)
+    p.text((cx + bw + 190, yb - 34), "stand of its own", 36, True)
+    p.text((cx + bw + 190, yb + 12), "(cardboard, a target stand: anything)", 32, fill=GREY)
+    # the gap
+    gx = XL - 190
+    p.d.line([(gx, yb), (gx, yf)], fill=INK, width=5)
+    for y in (yb, yf):
+        p.d.line([(gx - 26, y), (gx + 26, y)], fill=INK, width=5)
+    p.text((gx - 40, (yb + yf) / 2 - 22), "about 1 ft", 38, True, anchor="rm")
+    p.text((gx - 40, (yb + yf) / 2 + 24), "(6 in to 2 ft)", 32, fill=GREY, anchor="rm")
+    # nothing touches
+    for x in (XL, XR):
+        gap = (x + (cx + (bw if x > cx else -bw))) / 2
+        p.text((gap, yb), "gap", 30, fill=GREY, anchor="mm")
+    p.text((cx, 1440), "Nothing the bullet goes through touches the frame: not the paper, not its backer, not its stand.",
+           36, fill=INK, anchor="mm")
+    return p.save("frame_v2_paper.png")
+
+
 def all_pictures():
-    return {"parts": parts(), "cutlist": cutlist(), "assembly": assembly()}
+    return {"parts": parts(), "cutlist": cutlist(), "assembly": assembly(), "paper": paper()}
 
 
 if __name__ == "__main__":

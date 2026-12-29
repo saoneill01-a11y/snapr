@@ -321,8 +321,12 @@ JOBS = [
          add="You add: three wires from the mic board, and a short link between the rows of chip pins 4 and 7.",
          rows=[(1, "Mic VCC", "3V3 rail, row 18", ORANGE), (2, "Mic OUT", "a13 (chip pin 4)", PURPLE),
                (3, "b13 (chip pin 4)", "b16 (chip pin 7): a short link", PURPLE), (4, "Mic GND", "left GND rail, row 18", BLACK)],
-         steps=[("Gain screw first: ", "the tiny screw on the back of the mic board. Turn it gently fully "
-                                       "counterclockwise (minimum). It turns less than one full turn: stop when it stops."),
+         steps=[("Gain screw first: ", "the tiny screw on the back of the mic board. It has no stop, so you can't "
+                                       "feel where minimum is: use the meter. Meter on ohms (200k), one probe on the "
+                                       "OUT pad, the other on the end of the small black part marked 223 nearest the "
+                                       "GND and VCC letters. Turn the screw slowly and lightly and stop at the LOWEST "
+                                       "reading (about 0.1, or anything under 1). There's a picture of this in the "
+                                       "Target Box Build Guide, section 2."),
                 ("Solder three wires ", "about 10 cm long into the mic board's holes (VCC, OUT, GND)."),
                 ("Wires 1, 2 and 4: ", "push the other ends into the breadboard."),
                 ("Wire 3, the purple link: ", "b13 to b16.")],

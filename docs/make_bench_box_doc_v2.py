@@ -576,7 +576,7 @@ table([["What happens", "Check"],
         "BAT+, black to GND; try another USB-C cable"],
        ["No \"target status\"", "Both antennas on and standing up (or down), not sideways; both boxes on the same "
         "pair number; target box switched on"],
-       ["Never hears the shot", "Level too far from rest: set pin 5 to 0.10 V above rest; mic OUT to pin 4"],
+       ["Never hears the shot", "Level too far from rest: set pin 5 to 0.22 V above rest; mic OUT to pin 4"],
        ["Fires all the time", "Pin 12 reads 0 V? Gain at minimum (job 3)? Pin 5 at 0.22 V above rest? Pins 6 to 11 "
         "grounded?"],
        ["Acts up when the battery is low", "Charge it: the chip needs the battery above about 3.4 V"]],

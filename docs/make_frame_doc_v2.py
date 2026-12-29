@@ -153,9 +153,11 @@ para("SNAPR", bold=True, size=40, color=(0x1F, 0x4E, 0x9A), align=WD_ALIGN_PARAG
 para("Supersonic Neighborhood Acoustic Position Recorder", size=14, align=WD_ALIGN_PARAGRAPH.CENTER, space=2)
 para("Build guide: the target frame", bold=True, size=16, align=WD_ALIGN_PARAGRAPH.CENTER, space=10)
 picture(pics["parts"], 6.9)
-para("A 24 x 36 in frame of 1\" PVC pipe. The four mics sit in printed fittings at the corners. A 2 x 3 ft plastic "
-     "sheet holds the paper, and the target box hangs on the right-hand upright. The wiring and the box have their "
-     "own guide: SNAPR Target Box Build Guide.", align=WD_ALIGN_PARAGRAPH.CENTER)
+para("A 24 x 36 in frame of 1\" PVC pipe. The four mics sit in printed fittings at the corners. The paper goes on a "
+     "stand of its own just behind the frame, and the target box hangs on the right-hand upright. The wiring and the "
+     "box have their own guide: SNAPR Target Box Build Guide.", align=WD_ALIGN_PARAGRAPH.CENTER)
+para("Changed Dec 29, 2026: the plastic sheet no longer hangs on the frame. Job 7 says why.",
+     align=WD_ALIGN_PARAGRAPH.CENTER)
 para("Parts → 8 jobs → Zero the tilt sensor at home → At the range", bold=True, align=WD_ALIGN_PARAGRAPH.CENTER)
 doc.add_page_break()
 
@@ -188,7 +190,7 @@ table([["No.", "Part", "How many", "Made from"],
        ["4", "Printed elbow (mics 1 and 2)", "2", "print_pvc_corner_x4.stl, printed twice"],
        ["5", "Printed T, left and right (mics 3 and 4)", "1 + 1", "print_pvc_tee_left.stl, print_pvc_tee_right.stl"],
        ["6", "Foot: store-bought 1\" T, two 10 in legs, two caps", "2", "legs from the sticks"],
-       ["7", "Plastic sheet, 2 x 3 ft", "1", "bought"],
+       ["7", "Backer for the paper, on a stand of its own", "1", "cardboard and a target stand, or the like (job 7)"],
        ["8", "11 x 17 in target paper", "1", "bought"],
        ["9", "Target box on its printed bracket", "1", "Target Box Build Guide; print_box_bracket.stl"]],
       [0.5, 3.0, 0.9, 2.5])
@@ -201,7 +203,8 @@ checkbox_list(["2 sticks of 1\" Schedule 40 PVC pipe, 10 ft",
                "16 M3 x 6 mm screws (the mic covers)",
                "Zip ties: a pack of 50, about 8 in long and no wider than 5 mm (the bracket's slots are 5.5 mm). "
                "Black UV-proof ones last longer outdoors",
-               "11 x 17 in target paper and the 2 x 3 ft plastic sheet (corrugated plastic is fine)",
+               "11 x 17 in target paper, and something of its own to hold it behind the frame: a cardboard or "
+               "corrugated plastic backer on a target stand or two stakes (job 7)",
                "2 sandbags (or old bags of sand)"])
 doc.add_heading("Print (files in docs/cad/pvc, PETG or ASA)", 2)
 checkbox_list(["2 elbows (print one first: job 1)", "1 right T and 1 left T (both long sleeves point UP on the frame)",
@@ -295,15 +298,25 @@ JOBS = [
          check=["Sound hole to sound hole, top to bottom: 36 in (914 mm), on both sides",
                 "Outside of one elbow block to the other: 25 3/4 in",
                 "The two diagonals (center of a sound hole to the opposite one): both 43 1/4 in; w and h written down"]),
-    dict(title="Job 7: Hang the target sheet", add="You do: zip-tie the plastic sheet (7) behind the pipes and tape "
-         "the paper (8) on it.", pic=IMG / "frame_sheet.png", w=3.9,
-         steps=["Cut a 2 1/2 in square out of each corner of the sheet, so it clears the fittings and the bolt ends.",
-                "Punch or drill 1/4 in holes 1 in in from the edges: top and bottom at 3, 12 and 21 in from the left "
-                "edge; sides at 8, 18 and 28 in from the top.",
-                "Hold the sheet against the BACK of the frame, its edges lined up with the middles of the pipes.",
-                "Zip-tie each hole round the pipe behind it. Snip the tails.",
-                "Tape or staple the 11 x 17 paper in the middle."],
-         check=["All 12 zip ties tight, tails snipped", "Nothing of the sheet in front of any sound hole"]),
+    dict(title="Job 7: The paper, on a stand of its own", add="You do: put the paper (8) on a backer with its own "
+         "stand (7), about a foot behind the frame. Nothing the bullet goes through may touch the frame.",
+         pic=pics["paper"], w=6.4,
+         steps=["Tape or staple the 11 x 17 paper to a backer: a piece of cardboard or corrugated plastic on a target "
+                "stand, or on two stakes of its own.",
+                "Stand it about 1 ft behind the frame (anything from 6 in to 2 ft), the paper behind the middle of "
+                "the opening.",
+                "Make sure nothing of it touches the frame: not the pipes, not the feet, not the cables. Leave a "
+                "hand's width of air all round.",
+                "Look from where you'll shoot: the whole paper shows through the frame, with room all round it."],
+         warn="Don't tie a sheet or the paper to the pipes. On the first range day (Dec 27, 2026) a plastic sheet "
+              "was zip-tied to the pipes and every hit came out 3 to 6 in too close to the middle. Sound runs "
+              "through the sheet and the pipes to the mics much faster than the bullet's crack gets there through "
+              "the air, and the mics time that instead.",
+         tip=("the frame with nothing on it hasn't been shot yet (as of Dec 29, 2026). If hits near a pipe still "
+              "come out wrong, the mics will need a softer mounting, and this guide will say so.",
+              "Still being tested: "),
+         check=["Nothing touches the frame but its own feet on the ground",
+                "From the bench the whole paper shows through the frame"]),
     dict(title="Job 8: Mount the box and plug in", add="You do: bolt the target box (9) to its bracket, zip-tie it "
          "to the right-hand upright, run the cables and plug them in.", pic=IMG / "cad_box_bracket.png", w=3.9,
          steps=["Box to bracket: an M4 x 16 bolt through each ear and the bracket's matching hole, washers both "
@@ -379,6 +392,7 @@ tip("On Range Book's SNAPR page, tap the buttons: Frame is plumb now (ZERO), Fra
 # ---------------------------------------------------------------- 4 range
 doc.add_heading("4. At the range", 1).paragraph_format.page_break_before = True
 steps(["Stand the frame square to your bench, so you look straight at it. A sandbag on each back leg.",
+       "Stand the paper about 1 ft behind the frame on its own stand, touching nothing (job 7).",
        "Get it about plumb with the level. It doesn't have to be perfect. No ZERO or TIPPED needed (done at home).",
        "Switch the box on.",
        "Send the frame size: SET w=610 h=914 (or the w and h you wrote down in job 6), or type it in on "
@@ -386,7 +400,8 @@ steps(["Stand the frame square to your bench, so you look straight at it. A sand
        "First shot: if it lands somewhere other than the hole, the calibration offset in Range Book fixes it (when "
        "Range Book has it)."])
 sub("Check")
-checkbox_list(["Frame square to the bench", "Sandbags on both back legs", "Box on, all four plugs in",
+checkbox_list(["Frame square to the bench", "Sandbags on both back legs", "The paper's stand touches nothing of the frame",
+               "Box on, all four plugs in",
                "SET sent with your w and h"])
 
 # ---------------------------------------------------------------- other sizes
@@ -428,7 +443,7 @@ def _cuts(W, H):
 
 doc.add_heading("Other frame sizes", 1).paragraph_format.page_break_before = True
 para("Frame size is mic to mic, pipe center to pipe center, width first. This guide builds a 24 x 36 in frame. The same fittings make any size: only the pipe lengths change. Pick the "
-     "size by the plastic sheet you want to hang (its edges land on the pipe centers), then cut by this table. The "
+     "size by what you want to shoot through it (leave the paper a few inches of room all round inside the pipes), then cut by this table. The "
      "jobs are the same; just use these numbers in place of the 24 x 36 ones.")
 table([["Frame W x H (in)", "Top and bottom pipes, 2", "Uprights, 2", "Mark from the top",
         "Foot legs, 4", "Diagonal", "10 ft sticks"]] +
@@ -454,8 +469,15 @@ tip("A single pipe can't be longer than the 10 ft stick, so keep the frame under
 doc.add_heading("Why it's done this way", 1).paragraph_format.page_break_before = True
 steps([("Pipes 1 and 2 are 22 3/8 in, not 24: ", "each mic sits exactly where two pipe center lines cross, and each "
         "pipe end stops 20.5 mm short of its mic. So the cross pipes are 41 mm (1 5/8 in) shorter than 24 in."),
-       ("The sheet is 2 in behind the mics: ", "that's fine. SNAPR measures where the bullet crosses the mics' plane, "
-        "and a bullet traveling straight doesn't move sideways in 2 in."),
+       ("Nothing the bullet goes through touches the frame: ", "sound travels through plastic much faster than "
+        "through air. With a sheet tied to the pipes, the knock of the bullet going through it, and the crack "
+        "itself, ran through the sheet and the pipes and reached the mics ahead of the crack in the air, so every "
+        "hit read too close to the middle (first range day, Dec 27, 2026). With the paper on its own stand the mics "
+        "hear only the air."),
+       ("The paper is about a foot behind the mics: ", "SNAPR measures where the bullet crosses the mics' plane. From "
+        "straight in front, the hole in the paper is in the same place. From a bench off to one side it shifts a "
+        "little: at 50 yd about 0.08 in for every foot the bench is to the side and every foot the paper is behind "
+        "(half that at 100 yd). So sit straight in front and keep the gap near a foot."),
        ("Drilled and bolted sleeves: ", "once drilled, it always goes back together the same way, so the mic "
         "spacing stays the same every trip."),
        ("The box must not move on the pipe: ", "its tilt sensor measures the frame's lean, so it has to lean with "
