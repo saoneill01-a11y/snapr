@@ -42,6 +42,17 @@ static volatile bool softSeen = false;
 static volatile uint32_t softValue = 0;
 static volatile bool crackDown = false;  // DOWN: levels set below rest, the comparators rest LOW and go HIGH on a crack
 static volatile bool allEdges = false;   // test mode: keep every crossing
+// `radio` test on USB: every mic edge around our own sends, heard or ignored, to see what the radio does to the mics
+struct EdgeLog { int64_t at; uint8_t mic, start; };
+static const int EDGE_LOG_MAX = 40;
+static EdgeLog elog[EDGE_LOG_MAX];
+static volatile uint8_t elogN = 0;
+static volatile bool elogOn = false;
+static volatile int64_t txFrom = 0, txEnd = 0;   // our radio's latest send: when it started and when it was over
+// the same start as a 32-bit count of microseconds: the interrupt reads it, and a 64-bit one could change half-way through
+static volatile uint32_t txFromUs = 0;
+static volatile bool txAny = false;
+static volatile uint32_t onBlips = 0;            // start edges thrown out because our transmitter was switching on
 static inline void forget(Chan &c) { c.seen = false; c.rose = false; c.nx = 0; c.xdone = 0; c.xopen = false; }
 
 static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_event_data_t *e, void *user) {
@@ -56,7 +67,16 @@ static bool IRAM_ATTR onCap(mcpwm_cap_channel_handle_t, const mcpwm_capture_even
   }
   const bool start = e->cap_edge == (crackDown ? MCPWM_CAP_EDGE_POS : MCPWM_CAP_EDGE_NEG);
   int64_t now = 0, since = 0;
-  if (start) { now = esp_timer_get_time(); since = now - lastEdgeAt; lastEdgeAt = now; }
+  if (start || elogOn) now = esp_timer_get_time();
+  if (elogOn && c != &ch[3] && elogN < EDGE_LOG_MAX) {
+    elog[elogN].at = now; elog[elogN].mic = (uint8_t)c->mic; elog[elogN].start = start;
+    elogN = elogN + 1;
+  }
+  if (start && txAny) {                          // our own transmitter switching on (see RADIO_ON_FROM_US in config.h)
+    const uint32_t tx = (uint32_t)now - txFromUs;
+    if (tx >= RADIO_ON_FROM_US && tx <= RADIO_ON_TO_US) { onBlips = onBlips + 1; return false; }
+  }
+  if (start) { since = now - lastEdgeAt; lastEdgeAt = now; }
   if (!armed) return false;
   if (start) {
     if (!anySeen && now < quietUntil) return false;
@@ -226,8 +246,23 @@ void captureListenSoon() {
 // Our own radio puts a blip on some mics as it switches off. Forget start edges from that moment and keep listening, so
 // a shot just after it is still timed. If all 4 mics have an edge in there it was a shot: keep it. A mic that heard a
 // shot before the blip keeps its time; one that had only the blip is free again to hear the shot.
+void captureRadioSending() {
+  int64_t t = esp_timer_get_time();
+  txFrom = t;
+  txAny = false;                                 // so the interrupt never pairs the old flag with a half-written time
+  txFromUs = (uint32_t)t;
+  txAny = true;
+}
+uint32_t captureOnBlips() { return onBlips; }
+
+void captureEdgeLog(bool on) { elogOn = false; if (on) { elogN = 0; elogOn = true; } }
+int captureEdgeLogCount() { return elogN; }
+void captureEdgeLogGet(int i, int64_t &at, int &mic, bool &start) { at = elog[i].at; mic = elog[i].mic; start = elog[i].start; }
+void captureLastSend(int64_t &from, int64_t &end) { from = txFrom; end = txEnd; }
+
 void captureRadioSent() {
   int64_t end = esp_timer_get_time();
+  txEnd = end;
   delayMicroseconds(RADIO_BLIP_AFTER_US);              // let the blip finish
   bool blip[4];
   int n = 0;

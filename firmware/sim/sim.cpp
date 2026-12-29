@@ -10,8 +10,8 @@ int64_t nowNs = 0;
 Board *cur = nullptr;
 std::mt19937_64 rng(1);
 bool verbose = false, noSharedPin = false;
-int blipPins[2] = {-1, -1};
-bool radioBlip = true, blipLow = true;
+int blipPins[2] = {-1, -1}, onBlipPins[2] = {-1, -1};
+bool radioBlip = true, blipLow = true, radioOnBlip = true;
 double radioLoss = 0;
 double leanDeg = 0;
 bool tiltFitted = true;
@@ -268,6 +268,15 @@ int SX1262::transmit(const uint8_t *data, size_t len) {
       if (r->irq) r->irq();
     });
   }
+  if (sim::radioOnBlip && board->name == "target")      // V4.3, measured Dec 29: the transmitter switching on sets off mics 2 and 4
+    for (int k = 0; k < 2; k++) {
+      int pin = sim::onBlipPins[k];
+      if (pin < 0) continue;
+      double t = start + sim::uniform(6800, 6850) * 1000 + k * sim::uniform(0, 20) * 1000, up = t + sim::uniform(410, 750) * 1000;
+      sim::Board *b = board;
+      sim::at((int64_t)t, b, [b, pin, t] { sim::pinEdge(b, pin, sim::blipLow ? LOW : HIGH, t); });
+      sim::at((int64_t)up, b, [b, pin, up] { sim::pinEdge(b, pin, sim::blipLow ? HIGH : LOW, up); });
+    }
   if (sim::radioBlip && board->name == "target")        // as measured on the board: one blip on mics 1 and 3
     for (int pin : sim::blipPins) {
       double t = end - sim::uniform(20, 220) * 1000, up = t + sim::uniform(50, 330) * 1000;

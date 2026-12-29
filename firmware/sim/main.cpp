@@ -78,7 +78,7 @@ static void usage() {
          "  --level        live tilt (LEVEL ON) from 15 s to 40 s, shots included, then LEVEL OFF; --level-lost: no OFF\n"
          "  --mics         mics not on a rectangle (a ~6 ft target); the phone sends their positions (MICS)\n"
          "  --down         crack DOWN: comparators rest LOW and pulse HIGH; the phone sends CRACK DOWN first\n"
-         "  --no-blip      the target's radio doesn't put a blip on mics 1 and 3\n"
+         "  --no-blip      the target's radio doesn't put a blip on the mics (mics 2 and 4 as it switches on, 1 and 3 as it switches off)\n"
          "  --stuck-target / --stuck-bench   40 s in, the target's radio goes deaf / the bench's stops sending: they must fix it themselves\n"
          "  --others N     a busy range: N other shooters' choppy muzzle blasts a second; counts how many of ours get through\n"
          "  --ring MS      echoes: after every bang the target's mics keep firing for MS ms (Dec 27: over 48, under 96)\n"
@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
     else if (a == "--ota") O.ota = true;
     else if (a == "--ota-restart") O.ota = O.restart = true;
     else if (a == "--mics") O.mics = true;
-    else if (a == "--no-blip") sim::radioBlip = false;
+    else if (a == "--no-blip") sim::radioBlip = sim::radioOnBlip = false;
     else if (a == "--stuck-target") O.stuck = 1;
     else if (a == "--stuck-bench") O.stuck = 2;
     else if (a == "--others") O.others = next();
@@ -364,7 +364,8 @@ int main(int argc, char **argv) {
   if (!O.down && !O.mics) sim::at(14 * S, &B, [] { sim::phoneWrite(CMD, "TIPPED"); });
   sim::at(12 * S, &T, [] { sim::leanDeg = O.leanDeg; });                    // then it settles back a little
   for (auto &s : shots) sim::at(s.fireNs - 10 * MS, &T, [&s] { scheduleShot(s, &T, &B); });
-  sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2]; sim::blipLow = !O.down;
+  sim::blipPins[0] = tgt::PIN_MIC[0]; sim::blipPins[1] = tgt::PIN_MIC[2];
+  sim::onBlipPins[0] = tgt::PIN_MIC[3]; sim::onBlipPins[1] = tgt::PIN_MIC[1]; sim::blipLow = !O.down;
   if (O.stuck) {
     sim::at(40 * S, &T, [] { if (O.stuck == 1) T.radio->rxStuck = true; else B.radio->txStuck = true; });
     sim::at(41 * S, &B, [] { sim::phoneWrite(CMD, "SET limit=8"); });

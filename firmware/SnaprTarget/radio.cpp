@@ -22,6 +22,7 @@ static bool up = false;
 static float lastRssi = 0;
 static int8_t fem = -1;                           // front end: -1 not looked at yet, 2 = V4.2 (GC1109), 3 = V4.3 (KCT8103L)
 void (*radioSentHook)() = nullptr;
+void (*radioSendingHook)() = nullptr;
 
 #if defined(ESP32)
 IRAM_ATTR
@@ -82,6 +83,7 @@ bool radioRestart() {
 
 bool radioSend(const void *pkt, size_t len) {
   if (!up) return false;
+  if (radioSendingHook) radioSendingHook();
   if (fem == 3) digitalWrite(PIN_FEM_CTX, HIGH);  // V4.3: amplifier to sending
   int st = radio.transmit((const uint8_t *)pkt, len);
   if (fem == 3) digitalWrite(PIN_FEM_CTX, LOW);   // and back to listening

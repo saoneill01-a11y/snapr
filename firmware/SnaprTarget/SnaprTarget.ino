@@ -27,7 +27,7 @@
 #include "radio.h"
 #include "ota.h"
 
-static const char *FW = "0.6.0";
+static const char *FW = "0.6.1";
 static const char *FW_MARK = "SNAPR-FW:target:";   // an update must carry this, so the bench box's file is refused
 
 Settings settings;
@@ -627,6 +627,47 @@ static void selfTest(float xIn, float yIn) {
                 r.y / 0.0254, (unsigned long)(micros() - t0));
 }
 
+// `radio N` on USB: what our own radio does to the mics. Sends N status packets and lists every mic edge around each
+// one, timed from the start and from the end of the send (edges the program ignores are listed too).
+static void radioTest(int n) {
+  n = constrain(n, 1, 20);
+  for (int k = 0; k < n; k++) {
+    captureEdgeLog(true);
+    delay(40);
+    sendStatus();
+    delay(40);
+    captureEdgeLog(false);
+    int64_t from, end;
+    captureLastSend(from, end);
+    Serial.printf("send %d, %.1f ms long:", k + 1, (end - from) / 1000.0);
+    const int cnt = captureEdgeLogCount();
+    bool any = false;
+    for (int i = 0; i < cnt; i++) {
+      int64_t at, endAt = 0;
+      int mic;
+      bool start;
+      captureEdgeLogGet(i, at, mic, start);
+      if (!start) continue;
+      for (int j = i + 1; j < cnt; j++) {
+        int64_t a2;
+        int m2;
+        bool s2;
+        captureEdgeLogGet(j, a2, m2, s2);
+        if (m2 != mic) continue;
+        if (!s2) endAt = a2;
+        break;
+      }
+      Serial.printf("  mic %d %.2f ms after the start (%+.2f ms from the end)", mic + 1, (at - from) / 1000.0, (at - end) / 1000.0);
+      if (endAt) Serial.printf(" for %ld us", (long)(endAt - at));
+      any = true;
+    }
+    Serial.println(any ? "" : "  no mic fired");
+    delay(250);
+  }
+  Serial.printf("edges %.1f to %.1f ms after a send starts are thrown out (%lu so far); the others above would count as sound\n",
+                RADIO_ON_FROM_US / 1000.0, RADIO_ON_TO_US / 1000.0, (unsigned long)captureOnBlips());
+}
+
 static void command(String s) {
   s.trim();
   float a = 0, b = 0;
@@ -637,6 +678,7 @@ static void command(String s) {
     Serial.println("crack up | crack down (which way the mic signal jumps; DOWN: set the pots below rest)");
     Serial.println("edges on | edges off (test mode: report every time each mic crosses its level, not only the first; hits take longer to send)");
     Serial.println("mics X1 Y1 X2 Y2 X3 Y3 X4 Y4 (mm from the center, x right, y up, from a photo) | mics off (back to the frame)");
+    Serial.println("radio N (sends N status packets and lists every mic our own radio set off, and when)");
   } else if (s == "show") showSettings();
   else if (s == "mics off") { micPos.on = false; saveMicPos(); showSettings(); }
   else if (s.startsWith("mics ")) {
@@ -662,6 +704,7 @@ static void command(String s) {
   else if (s == "tipped") Serial.println(tiltTipped() ? "learned which way the box faces" : "not learned: zero it plumb first, then tip it back 2 to 25 degrees");
   else if (sscanf(s.c_str(), "test %f %f", &a, &b) == 2) selfTest(a, b);
   else if (s == "status") { statusSoonMs = millis() | 1; Serial.println("status sent"); }
+  else if (s == "radio" || sscanf(s.c_str(), "radio %f", &a) == 1) radioTest(a > 0 ? (int)a : 5);
   else if (s.length()) Serial.println("? type help");
 }
 
@@ -681,6 +724,7 @@ void setup() {
   radioUp = radioBegin();
   if (!radioUp) Serial.println("radio not working: hits only on USB");
   if (!captureBegin()) Serial.println("CAPTURE FAILED: no mics");
+  radioSendingHook = captureRadioSending;
   radioSentHook = captureRadioSent;
   prefs.begin("snapr", true);
   bool down = prefs.getBool("down", false), edges = prefs.getBool("edges", false);

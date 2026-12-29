@@ -29,6 +29,13 @@ bool captureEventReady();            // the window after the first edge has pass
 void captureTake(ShotTimes &out);    // copy the event out and stop listening (lockout)
 void captureRearm();                 // listen again (call right after captureTake; ignores the next LOCKOUT_MS)
 void captureRadioSent();             // call right after a packet went out: forgets the blip our own radio put on the mics
+void captureRadioSending();          // call right before a packet goes out: mic edges from the transmitter switching on are thrown out
+uint32_t captureOnBlips();           // how many were thrown out since power-on
+// `radio` test: a list of every mic edge (heard or ignored) while it's on, and when the latest send started and ended
+void captureEdgeLog(bool on);
+int captureEdgeLogCount();
+void captureEdgeLogGet(int i, int64_t &at, int &mic, bool &start);
+void captureLastSend(int64_t &from, int64_t &end);
 void captureListenSoon();            // the event just taken wasn't a likely bullet: end its lockout early (LOCKOUT_SHORT_MS)
 uint32_t captureTicksPerUs();
 uint8_t captureRestBad();            // bit i: mic i+1's comparator is in its crack state at rest (level too close to rest)

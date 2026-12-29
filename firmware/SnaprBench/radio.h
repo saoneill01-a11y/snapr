@@ -113,6 +113,7 @@ struct PktPos {
 
 bool radioBegin();
 bool radioRestart();                                  // switch the radio and its front end off and on again
+extern void (*radioSendingHook)();                    // called right before a packet goes out (nullptr = none)
 extern void (*radioSentHook)();                       // called the moment a packet has gone out (nullptr = none)
 bool radioSend(const void *pkt, size_t len);          // transmit now, then back to listening
 int radioReceive(uint8_t *buf, size_t maxLen);        // a packet waiting? returns its length, else 0

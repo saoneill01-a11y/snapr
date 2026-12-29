@@ -429,11 +429,18 @@ mic signal UP (bench test confirms): mic on each comparator's - input, pot on it
   bullet crossed the plane (for time of flight). **Radio**: 915 MHz SF9 500 kHz, ~21 dBm with the V4's front end;
   hits sent one at a time, each resent until the bench acks (3 tries); status every 30 s for
   the first 5 min, then every 2 min (Dec 15). As the radio switches off after each packet it puts one blip on mics 1
-  and 3 (measured on the board Dec 15); the target forgets edges from that moment, unless all 4 mics have one. A ~40-byte
-  packet is ~67 ms on air. Config from the bench: frame size, temperature,
+  and 3 (measured on the board Dec 15); the target forgets edges from that moment, unless all 4 mics have one.
+  **Switch-on blip (Dec 29, target 0.6.1):** on a V4.3 with its amplifier really sending, the transmitter switching ON
+  sets off mics 4 and 2 instead: 6.80-6.90 ms after `radioSend()` is called, on every send, for 0.35-0.75 ms (the
+  radio chip takes that long to start: 5 ms for its clock). That edge opened an event only the loop can close, and the
+  loop is busy sending, so the mics were deaf for the rest of the packet. The capture interrupt now throws out start
+  edges 5.5-8.5 ms after a send starts (`RADIO_ON_FROM_US`, `RADIO_ON_TO_US`); on the board 0 of 23 sends make an
+  event (12 of 12 before). USB command `radio N` sends N status packets and lists every mic edge around each one:
+  run it after changing the board or the radio library, to see the edges still fall in that span. A ~40-byte
+  packet is ~67 ms on air (74 ms from call to return). Config from the bench: frame size, temperature,
   bullet speed at the target, descent angle, distance limit, zero tilt.
 - USB serial (115200): prints every event; commands `show`, `frame W H`, `temp`, `speed`, `descent`, `limit`, `pair`,
-  `zero`, `test X Y` (solves a made-up hit, to check it on the board without a gun), `status`.
+  `zero`, `test X Y` (solves a made-up hit, to check it on the board without a gun), `status`, `radio N`.
 - Still to do: tune the crack/blast pulse threshold and RMS limit with real shots; check the battery divider figure
   with a meter.
 
