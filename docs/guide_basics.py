@@ -3,7 +3,8 @@ add_basics() writes a "New to electronics? Read this first" section; add_glossar
 Each guide passes in its own helpers (doc, para, steps, tip, warn, table), so the look matches the rest of it."""
 
 
-def add_basics(doc, para, steps, tip, warn, table, battery="18650"):
+def add_basics(doc, para, steps, tip, warn, table, battery="18650", board=True):
+    """board=False: a guide with no perfboard and no chip (the Teensy target box) leaves those two parts out."""
     doc.add_heading("New to electronics? Read this first", 1)
     para("You don't need to have built electronics before. Everything here is soldering wires onto a board, "
          "then checking it with a meter before the power goes on. Take your time: nothing is in a hurry.")
@@ -20,14 +21,15 @@ def add_basics(doc, para, steps, tip, warn, table, battery="18650"):
               "wires touch each other."),
            "If anything smokes, gets hot or smells, unplug the battery straight away."])
 
-    doc.add_heading("Perfboard", 2)
-    steps(["Perfboard is a board full of holes 2.54 mm (1/10 in) apart, each with its own copper ring. Nothing is "
-           "joined until you solder it: you make every connection yourself with wire and solder.",
-           "Parts go in from the plain side (the top). You solder on the copper side (underneath).",
-           "Underneath, everything is a mirror image: what was on the left is now on the right. Look at the top "
-           "picture, then flip it in your head, or put a dab of marker on pin 1 to keep your place.",
-           "To cut a piece to size: score along a row of holes with a sharp knife, on both sides, then snap it over "
-           "the edge of a table. Sand the edge smooth."])
+    if board:
+        doc.add_heading("Perfboard", 2)
+        steps(["Perfboard is a board full of holes 2.54 mm (1/10 in) apart, each with its own copper ring. Nothing is "
+               "joined until you solder it: you make every connection yourself with wire and solder.",
+               "Parts go in from the plain side (the top). You solder on the copper side (underneath).",
+               "Underneath, everything is a mirror image: what was on the left is now on the right. Look at the top "
+               "picture, then flip it in your head, or put a dab of marker on pin 1 to keep your place.",
+               "To cut a piece to size: score along a row of holes with a sharp knife, on both sides, then snap it over "
+               "the edge of a table. Sand the edge smooth."])
 
     doc.add_heading("Soldering a joint", 2)
     steps(["Strip about 5 mm of plastic off the wire's end (wire strippers, or carefully with flush cutters).",
@@ -43,14 +45,15 @@ def add_basics(doc, para, steps, tip, warn, table, battery="18650"):
     tip("A good joint is shiny and smooth. A dull, lumpy ball that doesn't hug the leg is a cold joint: heat it again. "
         "A blob that joins two neighboring holes is a solder bridge: remove it with the braid.")
 
-    doc.add_heading("The chip and its pins", 2)
-    steps(["The LM339 chip never gets soldered. You solder its 14-pin socket, then push the chip in at the end.",
-           "Pin 1 is next to the notch (or dot) at one end. Looking from the top with the notch at the top, the pins "
-           "count down the left side 1 to 7, then up the right side 8 to 14. Pin 8 is opposite pin 7, and pin 14 is "
-           "opposite pin 1.",
-           "Underneath (mirror image), pin 1 is on the right of the notch end.",
-           "A new chip's legs splay out a little. Before pushing it in, rest one row of legs on the table and gently "
-           "roll the chip to bend them in, then the other row. Notch the same way as the socket's notch."])
+    if board:
+        doc.add_heading("The chip and its pins", 2)
+        steps(["The LM339 chip never gets soldered. You solder its 14-pin socket, then push the chip in at the end.",
+               "Pin 1 is next to the notch (or dot) at one end. Looking from the top with the notch at the top, the pins "
+               "count down the left side 1 to 7, then up the right side 8 to 14. Pin 8 is opposite pin 7, and pin 14 is "
+               "opposite pin 1.",
+               "Underneath (mirror image), pin 1 is on the right of the notch end.",
+               "A new chip's legs splay out a little. Before pushing it in, rest one row of legs on the table and gently "
+               "roll the chip to bend them in, then the other row. Notch the same way as the socket's notch."])
 
     doc.add_heading("The meter", 2)
     steps(["Beep mode (continuity) is the setting with the sound-wave symbol. Touch the two probes together: it beeps. "
@@ -124,6 +127,19 @@ GLOSSARY = {
     "SDA / SCL": "The tilt sensor's two data wires.",
     "GPIO": "One of the Heltec's numbered pins (GPIO 6 is printed as 6).",
     "Daisy-chain": "One wire running from lug to lug, soldered at each.",
+    "Teensy 4.1": "A small, very fast computer board. Here it listens to the four mics and records their whole sound.",
+    "Inductor (22 uH)": "A small coil of wire on a core. In a power wire it holds back sudden jolts and lets steady "
+                        "power through.",
+    "Electrolytic capacitor": "A can-shaped capacitor that stores a lot. It has a + and a − leg: the long leg is +, "
+                              "and a stripe down the can marks the − side. It must go in the right way round.",
+    "2.2 nF (222)": "A very small capacitor, marked 222. It has no + or −.",
+    "1 uF (105)": "A small capacitor, marked 105. The ceramic kind has no + or −.",
+    "1 k": "1,000 ohms, the size of a resistor. Color bands: brown, black, red (or brown, black, black, brown).",
+    "VIN": "The Teensy's power input. On the board it is printed 5V.",
+    "3V": "The Teensy's own steady 3.3 volt supply. The mics run from it.",
+    "microSD card": "The small memory card the Teensy keeps its recordings on.",
+    "Micro-USB": "The small flat USB plug the Teensy uses (not USB-C).",
+    "Trace": "A thin line of copper on a board that joins two points.",
     "TPU / PETG / PLA / ASA": "3D-printer plastics. TPU is the rubbery one; PETG and ASA stand up to sun and heat "
                               "better than PLA.",
 }

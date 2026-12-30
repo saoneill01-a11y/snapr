@@ -72,9 +72,9 @@ Not fitted: the LM339 chip, its socket and the four trigger-level pots.
 |---|---|
 | Teensy 4.1 | ordered Dec 29 |
 | 7 resistors 1 k, 1 capacitor 10 uF, 4 capacitors 2.2 nF, heat shrink | to check in the parts drawer |
-| Power filter: 1 inductor 22 uH, 1 capacitor 470 uF (10 V or more), 1 capacitor 1 uF | the same three parts as BLIPR's filter: any left over? |
+| Power filter: 1 inductor 22 uH, 1 capacitor 470 uF (10 V or more), 1 capacitor 1 uF | Sean has all three, left over from BLIPR (Dec 29). From his photos against a ruler, roughly (give or take 1 mm): capacitor (the 10 V one) 6 to 7 mm across and 12 to 13 mm long, inductor 9 to 10 mm long. The inductor is 6.7 mm at its widest by his calipers (Dec 29); the rest is not measured with calipers |
 | A Teensy WITHOUT pins soldered on is the easier one to wire this way | to check when it arrives |
-| microSD card, 32 GB (BLIPR: a 32 GB A1 card worked, an 8 GB one wasn't read) | optional, for keeping recordings |
+| microSD card, 32 GB (BLIPR: a 32 GB A1 card worked, an 8 GB one wasn't read; Sean's Samsung 8 GB Class 2 card is probably that one, and the slowest kind) | optional, for keeping recordings |
 | Hookup wire, 4 jacks, button, 18650 and holder, tilt sensor | as in the box now, or spares |
 | A second Heltec V4 with GPS, button and holder | only if the present target box is to stay in one piece |
 
