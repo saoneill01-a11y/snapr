@@ -1,7 +1,8 @@
 """Builds docs/Build Guides/SNAPR Target Box Guide (Teensy).docx: the target box with a Teensy 4.1 (Dec 29, 2026), in
 the v2 style of make_remote_doc_v2.py: per job a "what connects to what" picture, a numbered wire table and a large
 picture of where each wire goes (here the Teensy's holes: there is no perfboard in this box).
-Wiring: docs/teensy_wiring.md. Pictures: teensy_box_pictures.py. The box itself: the case design's pictures
+The "from scratch" wiring (Dec 29, late): tilt sensor on the Teensy, four signal wires to the Heltec; which board does
+what is in firmware/LINK.md. Wiring: docs/teensy_wiring.md. Pictures: teensy_box_pictures.py. The box itself: the case design's pictures
 (img/cad_teensy_box_*.png), used when they exist.
 DRAFT: written before the Teensy arrived; nothing in it has been built.
 Needs: pip install python-docx pillow.  Run from docs/: python make_teensy_box_doc.py"""
@@ -12,7 +13,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 from guide_basics import add_basics, add_glossary, fix_page_breaks
-from teensy_box_pictures import all_pictures, RED, ORANGE, BLACK, BLUE, GREEN, YELLOW, PURPLE
+from teensy_box_pictures import all_pictures, RADIO_HOLE, RED, ORANGE, BLACK, BLUE, GREEN, YELLOW, PURPLE
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "Build Guides" / "SNAPR Target Box Guide (Teensy).docx"
@@ -122,11 +123,11 @@ def picture(path, width=6.9):
     doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
 
-def holes_picture(path):
-    """The Teensy pictures are cropped to what they show: place them all at one scale, and no taller than a page."""
+def holes_picture(path, tall=6.3):
+    """The Teensy pictures are cropped to what they show: no wider than the page and no taller than `tall` inches."""
     from PIL import Image
     w, h = Image.open(path).size
-    k = min(6.9 / w, 6.3 / h)
+    k = min(6.9 / w, tall / h)
     picture(path, w * k)
 
 
@@ -190,13 +191,15 @@ para("Supersonic Neighborhood Acoustic Position Recorder", size=14, align=WD_ALI
 para("Build guide: the target box with a Teensy 4.1 (4 mics)", bold=True, size=16, align=WD_ALIGN_PARAGRAPH.CENTER, space=14)
 picture(pics["overview"], 6.6)
 para("The second kind of target box. A Teensy 4.1 listens to the four mics and records their whole sound, so the "
-     "bullet's crack can be told apart from everything else that reaches a mic. The Heltec keeps the radio, the GPS, "
-     "the tilt sensor and the battery charging. There is no chip, no trim pots and no perfboard: every wire is "
-     "soldered straight into the Teensy.", align=WD_ALIGN_PARAGRAPH.CENTER)
+     "bullet's crack can be told apart from everything else that reaches a mic. It also reads the tilt sensor and "
+     "works out where the bullet went. The Heltec does the radio, Bluetooth, the GPS and the battery charging. There "
+     "is no chip, no trim pots and no perfboard: every wire is soldered straight into the Teensy.",
+     align=WD_ALIGN_PARAGRAPH.CENTER)
 warn("this is a draft from Dec 29, 2026, written before the Teensy arrived. Nothing in it has been built or tested "
-     "yet. For now this box only RECORDS what the mics hear. It does not mark hits yet: that program isn't written. "
-     "Until it is, the first target box (SNAPR Target Box Build Guide) is the one that works.", label="Read this first: ")
-para("Parts → Mic pods → Get the Teensy ready → Wire it (5 jobs) → Check → Switch on → Test → Box",
+     "yet. The programs for both boards are new too (firmware/SnaprEars for the Teensy, firmware/SnaprTargetRadio "
+     "for the Heltec): neither has run on a board. Until this box has marked hits at the range, the first target "
+     "box (SNAPR Target Box Build Guide) is the one that works.", label="Read this first: ")
+para("Parts → Mic pods → Get the Teensy ready → (Breadboard test) → Wire it (5 jobs) → Check → Switch on → Test → Box",
      bold=True, align=WD_ALIGN_PARAGRAPH.CENTER)
 para("The frame (PVC pipe, the mic fittings, the paper) has its own guide: SNAPR Target Frame Guide.",
      align=WD_ALIGN_PARAGRAPH.CENTER)
@@ -206,7 +209,7 @@ doc.add_page_break()
 doc.add_heading("1. Check you have everything", 1)
 doc.add_heading("New for this box", 2)
 checkbox_list(["Teensy 4.1 WITHOUT pins soldered on (wires go straight into its holes), and a Micro-USB data cable for it",
-               "7 resistors, 1 k (brown, black, red)",
+               "8 resistors, 1 k (brown, black, red)",
                "4 small capacitors, 2.2 nF (marked 222)",
                "1 capacitor, 10 uF (the can kind, 10 V or more)",
                "The power filter: 1 inductor, 22 uH (under 1 ohm); 1 capacitor, 470 uF, 10 V or more (the can kind, "
@@ -226,7 +229,8 @@ checkbox_list(["Heltec WiFi LoRa 32 V4 with GPS (GPS module, the short battery l
                "Solid hookup wire (22 AWG, several colors), a little bare solid wire, heat shrink"])
 warn("the Heltec, GPS, antennas, jacks, button, battery holder and tilt sensor are the very parts inside the first "
      "target box. Take them out of it and it stops working, and it is the only box that marks hits today. Get a "
-     "second set of those parts, or wait until this box can mark hits too.", label="Before you take anything apart: ")
+     "second set of those parts, or wait until this box has marked hits at the range.",
+     label="Before you take anything apart: ")
 tip("Not built electronics before? Read \"New to electronics?\" near the back of this guide first. The last pages explain the words used.")
 doc.add_heading("Tools", 2)
 checkbox_list(["Soldering iron with a stand and a damp sponge, and solder; safety glasses",
@@ -272,7 +276,7 @@ doc.add_heading("First: load its program and see that it runs", 2)
 steps(["If you have the memory card, push it into the slot at the end away from the USB socket, until it clicks.",
        "Plug the Teensy into the Mac with the Micro-USB cable. A small light on it starts to blink: a new Teensy "
        "comes with a blink program on it.",
-       "Ask Claude to load the recorder program (firmware/SnaprEars) and open the serial monitor.",
+       "Ask Claude to load the Teensy's program (firmware/SnaprEars) and open the serial monitor.",
        "Type show. You should see \"SNAPR ears\", a version number, about 100,000 samples a second, and \"card: ok\" "
        "if a card is in. The four rest levels can read anything, and it may print events by itself: the mic "
        "holes are empty and pick up stray signals.",
@@ -287,20 +291,61 @@ steps(["Turn the Teensy over. By the USB end, next to the VIN corner hole, are t
        "Meter on beep, one probe on each pad: no beep means it's cut."])
 tip("from now on the Teensy only runs when the box is switched on. Its USB cable still talks to the Mac, but it no "
     "longer powers anything. To load a program later: box on first, then plug in the cable.", label="After the cut: ")
-doc.add_heading("Last: try the bare Teensy in the box", 2)
-para("Before anything is soldered to it. Tip the Teensy into its printed holder (pictures in section 8), push the "
+doc.add_heading("Last: try the bare Teensy in the box", 2).paragraph_format.page_break_before = True
+para("Before anything is soldered to it. Tip the Teensy into its printed holder (picture below), push the "
      "Micro-USB plug in through the box's opening, and see that it sits flat and the latches turn over its edge. "
      "Try one jack in its hole with its nut, and the Heltec on its posts. If the Teensy doesn't fit, stop: the box "
      "needs changing, and that is far easier to find out now.")
+picture(ROOT / "img" / "cad_teensy_box_holder.png", 4.9)
+para("While it sits in the holder, look at three holes. All get a wire or a leg later, and these are the ones with the "
+     "least room under them:")
+steps([("Hole " + RADIO_HOLE + " ", "(the side that starts G, 0, 1, 2): in the case's design the holder's ledge under "
+        "holes 4 to 7 starts 1.5 mm from it. Can you see the whole hole from above, and is there room for a small "
+        "solder joint underneath? If not, tell Claude before you solder: hole 9 can take its place, and the program "
+        "is changed to match."),
+       ("The 3V hole between 12 and 24 ", "(the same side): underneath, the ledge ends about 1.3 mm from it. Usable, "
+        "but its joint has to be small."),
+       ("5V, the corner hole by the USB socket: ", "1.5 mm underneath to one of the small stops.")], style="List Bullet")
+# ---------------------------------------------------------------- breadboard test (no number: nothing else moves)
+doc.add_heading("Optional: try it all on a breadboard first", 1).paragraph_format.page_break_before = True
+para("Not needed, but worth it: both programs are new, and this shows the two boards, the mics and the tilt sensor "
+     "working together before anything is soldered into the Teensy for good. It needs a second Teensy 4.1, one WITH "
+     "pins, and a full-size solderless breadboard. The Teensy without pins stays in its bag.")
+holes_picture(ROOT / "img" / "tb_breadboard.png")     # no taller than the Teensy pictures, so it stays on this page
+sub("Do it in this order", new_page=True)
+steps([("Make the wires now, the real ones for the box: ", "the jack ends with their 1 k resistors (job 2), the Heltec "
+        "ends with theirs (job 4), the tilt sensor's four wires (job 5). Leave the Teensy ends loose and strip 8 mm "
+        "off each. Use solid wire: it pushes into a breadboard and later into the Teensy's holes."),
+       ("The Teensy with pins ", "across the breadboard's middle gap, USB end at row 1. Each of its pins now owns one "
+        "row of holes on its own side of the gap."),
+       ("Three jumpers: ", "the G in row 1 to the left GND strip; the G in row 2, on the other side, to the right GND "
+        "strip; the 3V in row 3 to the right + strip, which is now 3.3 V."),
+       ("Five capacitors: ", "a 2.2 nF from each mic's row (10 to 13, the side with 17, 16, 15, 14) to the right GND "
+        "strip, either way round; the 10 uF across the right strips, long leg in +."),
+       ("The wire ends, ", "each in the row the picture shows. Any free hole in that row, on that side of the gap."),
+       ("Check with the meter on beep, before any cable goes in: ", "the right + strip to either GND strip: no "
+        "steady beep. Left GND strip to right GND strip: beeps. Each jack's T lug to its row reads about 1,000 ohms."),
+       ("Power: ", "each board from its own USB cable, the Teensy's Micro-USB and the Heltec's USB-C. No battery, "
+        "no button, and the Heltec's battery lead stays unplugged. Plug the mic pods in before the cables."),
+       ("Test: ", "section 7, the Teensy first, then the Heltec. Everything there applies, except that the Teensy "
+        "runs with no switch: it is on whenever its cable is in."),
+       ("When it works, ", "pull the wire ends out and go on to section 4: the same ends go into the Teensy without "
+        "pins, this time soldered.")])
+warn("do NOT cut the VIN-VUSB trace on the Teensy with pins. That cut is only for the one that goes in the box and "
+     "runs from the battery; this one runs from its USB cable.", label="On this Teensy: ")
+tip("this test has no battery and no power filter in it, so it can't show whether the filter keeps the Heltec's "
+    "radio out of the mics. That is found out in the box (section 7).", label="What it can't show: ")
 # ---------------------------------------------------------------- 4 wiring
 doc.add_heading("4. Wire it", 1).paragraph_format.page_break_before = True
 para("Five small jobs, one at a time. Every job is laid out the same way: a picture of what connects to what, a "
      "table of the wires, the steps, a large picture of the Teensy showing where each one goes, then a check with "
      "the meter. A wire has the same number in all of them.")
 doc.add_heading("How to read the pictures", 2)
-table([["Wire color", "Means"], ["Red", "BAT+: battery power, after the button"], ["Orange", "3V: the Teensy's 3.3 V, to the mics"],
-       ["Black", "GND (ground)"], ["Purple, blue", "Mic signals (jack tips)"],
-       ["Green, yellow, blue", "Signals between the Teensy and the Heltec"]], [1.9, 4.5])
+table([["Wire color", "Means"], ["Red", "BAT+: battery power, after the button"],
+       ["Orange", "3V: the Teensy's 3.3 V, to the mics and the tilt sensor"],
+       ["Black", "GND (ground)"], ["Purple, blue (job 2)", "Mic signals (jack tips)"],
+       ["Green, yellow, blue, purple (job 4)", "Signals between the Teensy and the Heltec"],
+       ["Yellow, blue (job 5)", "The tilt sensor's two data wires"]], [2.6, 3.8])
 steps([("What connects to what: ", "boxes are parts, lines are wires. Each wire has a number. The table and the "
                                    "Teensy picture use the same numbers."),
        ("The Teensy from above: ", "drawn with the USB socket at the top, the way its printing reads. The holes go "
@@ -309,6 +354,8 @@ steps([("What connects to what: ", "boxes are parts, lines are wires. Each wire 
                                 "USB socket, on the side that goes 5V, G, 3V, 23, 22 ..."),
        ("Three holes say G. ", "All three are ground. The guide says which one each time: next to 5V, past 13, or "
                                "the corner one on the other side."),
+       ("Two holes say 3V. ", "Both are the Teensy's 3.3 V: one beside 5V and G (job 1), one on the other side "
+                             "between 12 and 24 (job 5)."),
        ("A white box on a wire ", "is a part soldered into that wire (a resistor or the inductor), covered with heat "
                                   "shrink afterward."),
        ("Heltec pins ", "go by the names printed on the board. Push each wire's bare end into its hole from the "
@@ -421,46 +468,69 @@ JOBS = [
                 "Battery holder's red lead to the 470 uF's + leg: no beep with the button out, beeps with it in",
                 "Battery holder's black lead to the bare ground wire: beeps",
                 "Heltec lead's red wire to the 470 uF's + leg: beeps, button in or out (through the inductor)"]),
-    dict(title="Job 4: The wires to the Heltec",
-         add="You add: three signal wires and a ground between the Teensy and the Heltec. They go into the Heltec "
-             "holes the first box used for mics 4, 3 and 1.",
+    dict(title="Job 4: The wires to the Heltec", connw=5.6,     # a little smaller, so the steps stay on one page
+         add="You add: four signal wires and a ground between the Teensy and the Heltec. Two carry what the boards "
+             "say to each other, one brings the GPS's once-a-second pulse to the Teensy, and one tells the Teensy "
+             "when the radio is sending.",
          rows=[(1, "Teensy 1, through a 1 k resistor", "Heltec 4", GREEN), (2, "Heltec 3, through a 1 k resistor", "Teensy 0", YELLOW),
-               (3, "Teensy 2, through a 1 k resistor", "Heltec 6", BLUE), (4, "Teensy G (the corner one, next to 0)", "Heltec GND", BLACK)],
+               (3, "Heltec 41, through a 1 k resistor", "Teensy 2", BLUE),
+               (4, "Heltec 6, through a 1 k resistor", "Teensy " + RADIO_HOLE, PURPLE),
+               (5, "Teensy G (the corner one, next to 0)", "Heltec GND", BLACK)],
          steps=[("The side of the Teensy ", "that starts G, 0, 1, 2 from the USB end: the other side from 5V."),
-                ("Wires 1 to 3: ", "about 14 cm each: Heltec 3, 4 and 6 are on its far side from the Teensy. Cut "
-                                   "each wire in two and solder a 1 k resistor between the pieces, then heat "
+                ("Wires 1 to 4: ", "about 14 cm each: Heltec 3, 4, 6 and 41 are on its far side from the Teensy. "
+                                   "Cut each wire in two and solder a 1 k resistor between the pieces, then heat "
                                    "shrink over the resistor and both joints."),
-                ("Mind which is which: ", "Teensy 1 goes to Heltec 4, Teensy 0 to Heltec 3, Teensy 2 to Heltec 6. "
-                                          "The numbers do not match on purpose."),
-                ("Wire 4 (black): ", "about 12 cm, the Teensy's corner G to a Heltec GND."),
-                ("Heltec 45 ", "stays empty in this box.")],
+                ("Mind which is which: ", "Teensy 1 goes to Heltec 4, Teensy 0 to Heltec 3, Teensy 2 to Heltec 41, "
+                                          "Teensy " + RADIO_HOLE + " to Heltec 6. The numbers do not match on purpose."),
+                ("Heltec 41 ", "is in the same row as 3, 4 and 6, between 40 and 42. It is where the GPS module's "
+                               "pulse already arrives on the Heltec. The GPS stays plugged into the Heltec as it "
+                               "is; this wire takes the pulse on to the Teensy as well."),
+                ("Wire 3's way through the box: ", "bring it to hole 41 from the Teensy's side, across the "
+                 "Heltec, not along the box's right wall: the flat Bluetooth antenna is on that wall."),
+                ("Teensy hole " + RADIO_HOLE + ": ", "the one you looked at when you tried the bare Teensy in the "
+                                                     "box (section 3). Keep its joint small."),
+                ("Wire 5 (black): ", "about 12 cm, the Teensy's corner G to a Heltec GND. Heltec 45, 17 and 18 "
+                                     "stay empty in this box.")],
          holes="holes4",
-         check=["Meter on ohms: Teensy 1 to Heltec 4, Teensy 0 to Heltec 3, Teensy 2 to Heltec 6 each read about 1.00 (1,000 ohms)",
-                "Teensy corner G to Heltec GND: beeps", "Teensy 0, 1 and 2 do not beep to each other or to G"]),
+         check=["Meter on ohms: Teensy 1 to Heltec 4, Teensy 0 to Heltec 3, Teensy 2 to Heltec 41 and Teensy " +
+                RADIO_HOLE + " to Heltec 6 each read about 1.00 (1,000 ohms)",
+                "Teensy corner G to Heltec GND: beeps",
+                "Teensy 0, 1, 2 and " + RADIO_HOLE + " do not beep to each other or to G"]),
     dict(title="Job 5: The tilt sensor",
-         add="The GY-521 board tells SNAPR which way the frame leans. It is wired exactly as in the first box, to the "
-             "Heltec. Nothing in this job touches the Teensy.",
-         rows=[(1, "GY-521 VCC", "Heltec 3V3 (the second 3V3 pin)", ORANGE),
-               (2, "GY-521 GND", "Heltec GND (the GND at the top of the other row, J2)", BLACK),
-               (3, "GY-521 SDA", "Heltec 17", BLUE), (4, "GY-521 SCL", "Heltec 18", YELLOW)],
-         steps=[("Wires: ", "four 15 cm wires, soldered straight into the GY-521's holes (don't fit its pin strip)."),
-                ("Heltec 17 and 18 ", "are not in the two long rows: they're in the little square of four holes "
-                                      "(15 to 18) at the antenna end. Check the printed numbers. These are the "
-                                      "Heltec's 17 and 18, not the Teensy's."),
+         add="The GY-521 board tells SNAPR which way the frame leans. In this box it is wired to the Teensy, not the "
+             "Heltec: the Teensy works out the hit, and it needs the lean at the instant of the shot.",
+         rows=[(1, "GY-521 SCL", "Teensy 24", YELLOW), (2, "GY-521 SDA", "Teensy 25", BLUE),
+               (3, "GY-521 VCC", "Teensy 3V, the hole between 12 and 24", ORANGE),
+               (4, "GY-521 GND", "the bare ground wire (at the G past 13)", BLACK)],
+         steps=[("Wires: ", "four wires about 17 cm long, soldered straight into the GY-521's holes (don't fit its "
+                            "pin strip). Solder their Teensy ends now, before the Teensy goes in the box."),
+                ("Their way through the box: ", "from the Teensy, between the battery holder and the Teensy's end "
+                 "stop (a gap of about 5.5 mm), round the top end of the battery holder to the slot on the left wall. "
+                 "Not over the end stop: the memory card slides out there. Not over the battery: it has to come out."),
+                ("Teensy 24 and 25 ", "are on the side that starts G, 0, 1, 2: count on past 12 and 3V. Wire 1 (SCL) "
+                                      "goes in 24, wire 2 (SDA) in 25."),
+                ("Wire 3 (VCC), the 3V hole between 12 and 24: ", "the tight one. Underneath, the holder's ledge "
+                 "ends about 1.3 mm from this hole. Make a small joint, trim it short, and lead the wire toward the "
+                 "middle of the board, clear of the latch."),
+                ("Wire 4 (GND): ", "onto the bare ground wire, anywhere along it."),
+                ("Keep these four wires away ", "from Teensy holes 14 to 17, the mic wires."),
                 ("Leave the GY-521 loose ", "until section 8.")],
-         holes=None,
-         check=["GY-521 SDA to Heltec 17 and SCL to Heltec 18: beep"]),
+         holes="holes5",
+         check=["GY-521 SCL to Teensy 24, SDA to Teensy 25 and VCC to the Teensy's 3V hole: all beep",
+                "GY-521 GND to the bare ground wire: beeps",
+                "GY-521 VCC to the bare ground wire: no steady beep",
+                "Teensy 24 and 25 do not beep to each other"]),
 ]
 for j, job in enumerate(JOBS, 1):
     doc.add_heading(job["title"], 2).paragraph_format.page_break_before = True
     para(job["add"], space=8)
     sub("What connects to what")
-    picture(pics[f"conn{j}"], 6.9)
+    picture(pics[f"conn{j}"], job.get("connw", 6.9))
     wire_table2(job["rows"])
     sub("Do it in this order")
     steps(job["steps"])
     if job["holes"]:
-        sub(f"Job {j}: where it goes on the Teensy", new_page=True)
+        sub(f"Job {j}: where it goes on the Teensy", new_page=True)     # a page of its own, so it can be large
         holes_picture(pics[job["holes"]])
     sub(f"Check before {'the next job' if j < 5 else 'you go on'} (meter on beep)")
     checkbox_list(job["check"])
@@ -485,8 +555,10 @@ checkbox_list(["LoRa antenna on: the pigtail's tiny plug clicked onto the Heltec
                "A can capacitor put in backward can burst",
                "Every jack's S lug to the ground wire DOES beep; every R lug to Teensy 3V DOES beep",
                "Jack 1, 2, 3, 4 T lugs to Teensy 14, 15, 16, 17 read about 1,000 ohms",
-               "Teensy 1, 0, 2 to Heltec 4, 3, 6 read about 1,000 ohms; Teensy corner G to Heltec GND beeps",
-               "GY-521 SDA to Heltec 17 and SCL to Heltec 18 DO beep",
+               "Teensy 1, 0, 2, " + RADIO_HOLE + " to Heltec 4, 3, 41, 6 read about 1,000 ohms; Teensy corner G to "
+               "Heltec GND beeps",
+               "GY-521 SCL to Teensy 24, SDA to Teensy 25 and VCC to the Teensy's 3V hole DO beep; its GND to the "
+               "bare ground wire DOES beep; its VCC to the ground wire does NOT beep steadily",
                "No T lug beeps to ground or to 3V",
                "No bare leg touches the USB socket's metal case or the leg next to it (look with a light)"])
 
@@ -513,23 +585,47 @@ tip("The Teensy takes its power from the battery through its own regulator, and 
     "charge it.", label="Low battery: ")
 
 # ---------------------------------------------------------------- 7 test
+# ---------------------------------------------------------------- 7 test
 doc.add_heading("7. Test it", 1)
-para("Box switched on, then the Micro-USB cable from the Teensy to the Mac. Ask Claude to open the serial monitor "
-     "(a text window on the Mac where you type commands to the board). Then type these:")
+para("Each board has its own program and its own USB socket. Ask Claude to load them and to open the serial monitor "
+     "(a text window on the Mac where you type commands to a board): firmware/SnaprEars on the Teensy through its "
+     "Micro-USB, firmware/SnaprTargetRadio on the Heltec through its USB-C. The box must be switched on for the "
+     "Teensy's cable to work.")
+doc.add_heading("The Teensy first", 2)
 table([["Type", "You should see"],
-       ["show", "the version, about 100,000 samples a second, the card, and four rest levels near 1.65 V. A level "
-                "of 0.00 means that pod isn't plugged in or its wire is open"],
-       ["live", "each mic's level and how far it swings, twice a second. In a quiet room the swing is small. Type "
-                "live again to stop"],
-       ["(stay quiet for two minutes)", "nothing. The Heltec's radio sends every 30 seconds at first: a line every "
-        "30 seconds with nobody making a sound means the radio is still reaching the mics, and the filter needs "
-        "another look"],
+       ["show", "\"SNAPR ears 0.3.0\", about 100,000 samples a second, the card, and four rest levels near 1.65 V. "
+                "\"tilt sensor: found\". \"Heltec: talking\" and \"settings from the Heltec\" with your frame size. "
+                "The GPS pulse says NOT arriving indoors: the GPS only sends it once it sees the sky"],
+       ["test 2 3", "\"a made-up bullet through (2.00, 3.00) in came out at (2.000, 3.000) in ... a hit\", then a "
+                    "HIT line. The Teensy has made up the mics' sound for a bullet there and worked it out like a "
+                    "real one. With the bench box on, the same hit shows up in Range Book"],
+       ["live", "each mic's level and how far it swings, and the lean, twice a second. In a quiet room the swing is "
+                "small. Tip the tilt sensor: the lean moves. Type live again to stop"],
        ["(clap hard 6 in from mic 1, then 2, 3 and 4)", "\"event\", \"4 of 4 mics have a bang\", then a line for "
-        "each mic. The mic you clapped at says +0.0 (it heard it first); the others are later, by up to about 3,000"],
+        "each mic. The mic you clapped at says +0.0 (it heard it first); the others are later, by up to about "
+        "3,000. A clap is often called a blast and ignored: that is right, it isn't a bullet"],
+       ["(stay quiet for two minutes)", "nothing. The Heltec's radio sends every 30 seconds at first: an event that "
+        "says \"the radio was sending during it\" means the radio still reaches the mics, and the filter needs "
+        "another look"],
        ["rec", "a recording made right now without any sound, to look at the quiet"]],
       [1.9, 4.5])
 para("With a card in, every recording is also saved on it (the /ears folder). Claude can turn any of them into a "
-     "picture of the four mics' sound (tools/ears/show.py).")
+     "picture of the four mics' sound, with a gray band wherever the radio was sending (tools/ears/show.py).")
+doc.add_heading("Then the Heltec", 2)
+table([["Type", "You should see"],
+       ["show", "\"firmware 1.0.0\", \"radio set up for a Heltec V4.3\", your settings, the battery, the GPS, and "
+                "the Teensy: answering, with its version and its counts"],
+       ["test 2 3", "the same made-up hit, asked for from this side: it goes to the Teensy, comes back as a hit and "
+                    "out by radio to the bench box"],
+       ["zero  (frame plumb and still)", "\"asked the Teensy to zero the tilt...\", then \"tilt zeroed: this is plumb\""],
+       ["status", "\"status sent\": the bench box, if it is on, now shows this box"]],
+      [1.9, 4.5])
+doc.add_heading("Outdoors, with the GPS seeing the sky", 2)
+steps(["Give the GPS a few minutes. The Heltec's show says it has a fix.",
+       "The Teensy's show now says the GPS pulse is arriving, about 100,000 samples a second by it, and the time "
+       "in UTC. From then on every hit carries its GPS time.",
+       "In Range Book the target's status shows as it does for the first box. Set the tilt there the same way: "
+       "frame plumb, then tipped back."])
 table([["What happens", "Check"],
        ["Button light never comes on", "Battery the right way round; button wires on C and NO; light on + and −"],
        ["The Mac can't find the Teensy", "Box switched on? After the cut the Teensy only runs from the battery. Try "
@@ -538,18 +634,29 @@ table([["What happens", "Check"],
         "and the inductor's two joints"],
        ["A rest level reads 0.00", "That pod's plug, its cable joints, the jack's lugs (T/R/S mixed up?), its 1 k"],
        ["A rest level reads 3.3", "That mic wire is touching the orange wire or the 10 uF's + leg"],
+       ["\"tilt sensor: NOT FOUND\"", "Its four wires (job 5): SCL in 24, SDA in 25, VCC in the 3V hole by 12, GND on "
+        "the ground wire. SCL and SDA swapped is the usual one"],
+       ["Teensy says \"Heltec: NOTHING heard from it\"", "Job 4, wire 2: Heltec 3 to Teensy 0, and the ground (wire 5). "
+        "Is the Heltec running its program?"],
+       ["Heltec says the Teensy isn't answering", "Job 4, wire 1: Teensy 1 to Heltec 4. Is the Teensy running?"],
+       ["GPS pulse not arriving outdoors, though the Heltec has a fix", "Job 4, wire 3: Heltec 41 to Teensy 2"],
+       ["test 2 3 works on the Teensy but nothing reaches Range Book", "The Heltec's show: is the Teensy answering? "
+        "Bench box on and paired with this box?"],
        ["Events all the time in a quiet room", "Mic gain at minimum (first guide, section 2)? A 2.2 nF leg touching "
         "its neighbor?"],
-       ["An event every 30 seconds with no sound", "The Heltec's radio: tell Claude, with the lines it printed"],
+       ["Events marked \"the radio was sending\" with no sound", "The Heltec's radio is reaching the mics: tell "
+        "Claude, with the lines it printed"],
        ["\"card: none\"", "Card pushed in until it clicks? Try a 32 GB A1 card"]],
-      [2.5, 3.9])
-doc.add_heading("What this box can't do yet", 2)
-steps([("It doesn't mark hits. ", "The Teensy finds where the crack starts at each mic and prints it, but nothing "
-                                  "works out the hit from that yet, and nothing sends it to Range Book."),
-       ("The Heltec's program for this box isn't written. ", "Until it is, the Heltec only runs its radio and charges "
-                                                             "the battery. Leave its present program on it."),
+      [2.6, 3.8])
+doc.add_heading("Where this box stands", 2)
+steps([("The programs are new. ", "The Teensy's (firmware/SnaprEars) records the mics, finds the crack, reads the "
+        "tilt sensor, works out the hit and stamps it with GPS time. The Heltec's (firmware/SnaprTargetRadio) sends "
+        "it by radio and keeps the settings. Both were written before the Teensy arrived. Their parts pass tests on "
+        "the Mac with made-up sound; neither has run on a board, and no real shot has been through them."),
+       ("Updates go in by cable for now. ", "Range Book can't yet update either of this box's boards over "
+                                            "Bluetooth: each is loaded through its own USB cable."),
        ("A second shot inside the echoes of another ", "is recorded, but only flagged, not counted as its own shot."),
-       ("None of it has run on a real Teensy. ", "Expect changes to this guide after the first build.")],
+       ("Expect changes to this guide ", "after the first build.")],
       style="List Bullet")
 doc.add_page_break()
 
@@ -584,7 +691,9 @@ steps([("Heat-set inserts ", "(brass threads for the lid screws), before anythin
        ("Plug in the flat antenna: ", "click its tiny plug onto the small gold socket in the middle of the Heltec, "
                                       "by the CE and FCC marks. Press straight down until it clicks."),
        ("Tilt sensor: ", "slide the GY-521 into the slot on the left wall from the lid side, its row of holes "
-                         "toward the lid. A dab of hot glue stops it rattling."),
+                         "toward the lid. A dab of hot glue stops it rattling. Lead its four wires round the top "
+                         "end of the battery holder to the Teensy, so the cell can still come out, and keep them "
+                         "away from Teensy holes 14 to 17."),
        ("GPS module: ", "slide it into the clip under the top wall from the lid side, tan patch flat against the "
         "wall so it faces the sky. Its cable has to reach the Heltec: see the first target box guide, section 8, "
         "for lengthening it and for which kind of cable to buy."),
@@ -601,7 +710,8 @@ picture(ROOT / "img" / "cad_teensy_box_holder.png", 6.2)
 para("To take it out, do the same backward. It can't lift straight out, so don't pull. The memory card slides out "
      "over the end stop without taking the Teensy out.")
 warn("the holder covers some of the Teensy's holes: 19 to 22 and 35 to 40 on the 5V side, 4 to 7, 10 to 12 and 28 "
-     "to 30 on the other. This guide uses none of them. If you ever add a wire, stay off those.", label="Holes under the holder: ")
+     "to 30 on the other. This guide uses none of them (hole " + RADIO_HOLE + " and the 3V hole by 12 sit right "
+     "beside covered ones). If you ever add a wire, stay off those.", label="Holes under the holder: ")
 tip("Hot glue softens in a hot box in the sun. Use plenty, or a strip of double-sided foam tape, so nothing comes "
     "loose in summer.")
 tip("Put the target box where it can't be hit, and not behind steel (steel blocks the radio). Plug the pods in with "
@@ -628,25 +738,34 @@ steps([("Why a Teensy: ", "the first box only knew the first instant a mic's sig
         "second, so the differences between mics, which are what count, don't change."),
        ("Why the VIN-VUSB cut: ", "without it, plugging in the Teensy's USB would connect the Mac's 5 V to the "
                                   "battery."),
-       ("Why Teensy 1 goes to Heltec 4, and so on: ", "they are the holes the first box used for its mics, so the "
-        "Heltec's wiring changes as little as possible. Heltec 45 is left empty because a signal held high there "
-        "at power-on can stop the Heltec starting."),
-       ("Why the time mark: ", "the GPS is on the Heltec. The Teensy raises that wire the instant a recording "
-                               "starts, and the Heltec times it against the GPS clock."),
+       ("Why Teensy 1 goes to Heltec 4, and so on: ", "Heltec 4, 3 and 6 are the holes the first box used for its "
+        "mics, and they are free in this one. Heltec 45 is left empty because a signal held high there at power-on "
+        "can stop the Heltec starting."),
+       ("Why the tilt sensor is on the Teensy: ", "the Teensy works out the hit, and for that it needs the frame's "
+        "lean at the instant of the shot. With the sensor on the same board, nothing has to cross a wire and be "
+        "matched up afterward."),
+       ("Why the GPS's pulse goes to the Teensy: ", "the Teensy times the mics, so it times the GPS's once-a-second "
+        "pulse with the same clock. A shot's time is then that pulse plus a count of the Teensy's own readings, with "
+        "no second clock to match up. The GPS module stays on the Heltec, which reads its text to know which second "
+        "it is and tells the Teensy."),
+       ("Why the radio-sending wire: ", "when the Heltec's transmitter switches on, it can put a blip on the mics "
+        "(it did on the first box). With this wire the Teensy knows exactly when the radio is sending, marks it in "
+        "every recording, and can tell such a blip from a shot."),
        ("Why the jack wall is thin: ", "on the first box the jacks' nuts had too little thread to hold on a 2.5 mm "
                                        "wall. Here it is 1.2 mm at the jacks.")],
       style="List Bullet")
-doc.add_page_break()
 add_basics(doc, para, steps, tip, warn, table, battery="18650", board=False)
-add_glossary(doc, table, ["Teensy 4.1", "Pad", "Pin / leg", "Join", "Trace", "Solder bridge", "Flux",
-                          "Continuity (beep) mode", "GND", "3V", "VIN", "BAT+", "VCC", "Polarity", "Resistor", "1 k",
+add_glossary(doc, table, ["Teensy 4.1", "Pad", "Pin / leg", "Trace", "Solder bridge",
+                          "Continuity (beep) mode", "GND", "3V", "VIN", "BAT+", "VCC", "Resistor", "1 k",
                           "Electrolytic capacitor", "2.2 nF (222)", "1 uF (105)", "Inductor (22 uH)",
-                          "Jack (T / R / S)", "Shield", "Daisy-chain", "18650", "Protected cell", "Latching button",
-                          "C / NO / NC", "u.FL", "SMA", "Pigtail", "LoRa", "GPS", "Tilt sensor (GY-521)", "SDA / SCL",
-                          "microSD card", "Micro-USB", "Heat shrink", "Heat-set insert", "Flush cutters",
-                          "Solid hookup wire", "Header pins", "Gain", "Serial monitor", "Microsecond (us)",
-                          "TPU / PETG / PLA / ASA"])
+                          "Jack (T / R / S)", "Shield", "18650", "Protected cell", "Latching button",
+                          "C / NO / NC", "u.FL", "SMA", "Pigtail", "LoRa", "GPS", "GPS pulse", "Tilt sensor (GY-521)",
+                          "SDA / SCL", "microSD card", "Micro-USB", "Heat shrink", "Heat-set insert", "Flush cutters",
+                          "Solid hookup wire", "Header pins", "Gain", "Serial monitor", "TPU / PETG / PLA / ASA"])
 
+for p_ in doc.paragraphs:                      # the word list follows straight on: a short page before it otherwise
+    if p_.text == "Words used in this guide":
+        p_.paragraph_format.page_break_before = False
 fix_page_breaks(doc)
 doc.save(OUT)
 print(OUT)

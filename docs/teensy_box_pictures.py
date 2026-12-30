@@ -1,4 +1,5 @@
-"""Pictures for the SNAPR target box guide with a Teensy 4.1 (Dec 29, 2026), in the v2 style of remote_pictures_v2.py:
+"""Pictures for the SNAPR target box guide with a Teensy 4.1 (Dec 29, 2026), in the v2 style of remote_pictures_v2.py.
+The "from scratch" wiring (Dec 29, late; firmware/LINK.md): tilt sensor on the Teensy, four signal wires to the Heltec.
   tb_overview      what the box is made of
   tb_job{n}_conn   what connects to what, one per job, wires numbered
   tb_job{n}_holes  the Teensy from above with this job's holes bright and what goes in each
@@ -17,6 +18,12 @@ LEFT = ["G", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
         "29", "30", "31", "32"]
 R_VIN, R_G, R_3V, R_17, R_16, R_15, R_14, R_13, R_G2 = 0, 1, 2, 9, 10, 11, 12, 13, 14
 L_G, L_0, L_1, L_2 = 0, 1, 2, 3
+# The Teensy hole for the "radio is sending" wire from Heltec 6. Clear of the case's holder in the design (checked Dec
+# 29: 2.2 mm above, 1.5 mm below); 9 is next if the real print says otherwise. THE ONE PLACE to change it: the mockup
+# and the guide read it.
+RADIO_HOLE = "3"
+L_RADIO = LEFT.index(RADIO_HOLE)
+L_3V, L_24, L_25 = LEFT.index("3V"), LEFT.index("24"), LEFT.index("25")
 
 
 def part(p, x, y, label, w=62, h=26, size=30):
@@ -37,20 +44,21 @@ def overview():
     p = Pic(2400, 900)
     p.box(40, 330, 380, 590, "4 mic pods", "section 2", C_PUR)
     p.box(530, 330, 850, 590, "4 jacks", "job 2", C_GRN)
-    p.box(1010, 270, 1520, 650, "Teensy 4.1", "jobs 1 to 4", C_TAN)
-    p.text((1265, 470), "records the mics", 40, True, anchor="mm")
-    p.text((1265, 530), "finds the crack", 40, True, anchor="mm")
-    p.box(1720, 270, 2160, 650, "Heltec", "jobs 4 and 5", C_BLUE)
+    p.box(1010, 270, 1520, 650, "Teensy 4.1", "jobs 1 to 5", C_TAN)
+    p.text((1265, 470), "hears the mics", 40, True, anchor="mm")
+    p.text((1265, 530), "works out the hit", 40, True, anchor="mm")
+    p.box(1720, 270, 2160, 650, "Heltec", "job 4", C_BLUE)
     p.text((1940, 470), "radio + GPS", 40, True, anchor="mm")
     p.text((1940, 530), "charges the battery", 40, True, anchor="mm")
     p.box(1010, 30, 1520, 180, "18650 + lit button", "job 3", C_GRN)
-    p.box(1720, 740, 2160, 880, "Tilt sensor", "job 5", C_GRN)
+    p.box(1045, 740, 1485, 880, "Tilt sensor", "job 5", C_GRN)
     arrow(p, (380, 460), (530, 460), "aux cables")
     arrow(p, (850, 460), (1010, 460), "mic signals")
-    arrow(p, (1520, 460), (1720, 460), "3 wires")
+    arrow(p, (1520, 460), (1720, 460), "5 wires")
+    arrow(p, (1720, 460), (1520, 460))
     arrow(p, (1265, 180), (1265, 270))
     p.text((1295, 225), "power, through a filter", 30, fill=GREY)
-    arrow(p, (1940, 740), (1940, 650))
+    arrow(p, (1265, 740), (1265, 650))
     arrow(p, (2160, 460), (2370, 460))
     p.text((2265, 400), "radio to", 30, fill=GREY, anchor="mm")
     p.text((2265, 520), "the bench", 30, fill=GREY, anchor="mm")
@@ -160,19 +168,36 @@ def conn_job3():
 
 
 def conn_job4():
-    p = Pic(2400, 860)
-    p.box(120, 60, 760, 800, "Teensy 4.1", "the row that starts G, 0, 1, 2", C_TAN, bottom=True)
-    p.box(1640, 60, 2280, 800, "Heltec", "names are printed on it", C_BLUE, bottom=True)
-    link = [(1, 170, "1", "4", GREEN, "data to the Heltec"), (2, 310, "0", "3", YELLOW, "settings to the Teensy"),
-            (3, 450, "2", "6", BLUE, "time mark (GPS clock)"), (4, 590, "G  (the corner one)", "GND", BLACK, "ground")]
+    p = Pic(2400, 1010)
+    p.box(120, 60, 760, 950, "Teensy 4.1", "the row that starts G, 0, 1, 2", C_TAN, bottom=True)
+    p.box(1640, 60, 2280, 950, "Heltec", "names are printed on it", C_BLUE, bottom=True)
+    link = [(1, 170, "1", "4", GREEN, "hits and status, to the Heltec"),
+            (2, 310, "0", "3", YELLOW, "settings and the time, to the Teensy"),
+            (3, 450, "2", "41", BLUE, "the GPS's pulse, once a second"),
+            (4, 590, RADIO_HOLE, "6", PURPLE, "high while the radio is sending"),
+            (5, 730, "G  (the corner one)", "GND", BLACK, "ground")]
     for n, y, a, b, col, what in link:
         p.lab(760, y, a, "r", 44); p.lab(1640, y, b, "l", 44)
         p.conn(n, [(760, y), (1640, y)], col, (880, y), name=None)
-        p.text((1100, y - 50), what, 28, fill=GREY, anchor="mm")
+        p.text((1130, y - 50), what, 28, fill=GREY, anchor="mm")
     p.finish_conns()
-    for n, y, a, b, col, what in link[:3]:
-        part(p, 1380, y, "1k")
+    for n, y, a, b, col, what in link[:4]:
+        part(p, 1400, y, "1k")
     return p.save("tb_job4_conn.png")
+
+
+def conn_job5():
+    """The tilt sensor, on the Teensy."""
+    p = Pic(2400, 700)
+    p.box(160, 40, 760, 660, "GY-521 tilt sensor", "", C_GRN)
+    p.box(1560, 40, 2320, 660, "Teensy 4.1", "", C_TAN)
+    rows = [(1, 210, "SCL", "24", YELLOW), (2, 320, "SDA", "25", BLUE),
+            (3, 430, "VCC", "3V  (between 12 and 24)", ORANGE), (4, 540, "GND", "the bare ground wire", BLACK)]
+    for n, y, a, b, col in rows:
+        p.lab(760, y, a, "r", 44); p.lab(1560, y, b, "l", 40)
+        p.conn(n, [(760, y), (1560, y)], col, (1160, y))
+    p.finish_conns()
+    return p.save("tb_job5_conn.png")
 
 
 # ---------------------------------------------------------------- the Teensy from above
@@ -184,8 +209,8 @@ def hole_xy(side, i):
 
 
 def holes(job, name):
-    """job 1-4: that job's holes bright, earlier jobs' holes in gray; 0: everything."""
-    NR = 24 if job == 0 else 17                # the job pictures show the USB end only: nothing goes in the rest
+    """job 1-5: that job's holes bright, earlier jobs' holes pale; 0: everything."""
+    NR = 24 if job == 0 else 19                # the job pictures stop two holes past 25: nothing goes in the rest
     p = Pic(2400, BY0 + 80 + PITCH * (NR - 1) + (120 if NR == 24 else 230))
     d = p.d
     yb = BY0 + 80 + PITCH * (NR - 1) + 70
@@ -207,12 +232,14 @@ def holes(job, name):
     # which holes each job uses: (side, index): job
     used = {("R", R_VIN): 1, ("R", R_G): 1, ("R", R_3V): 1, ("R", R_G2): 1,
             ("R", R_17): 2, ("R", R_16): 2, ("R", R_15): 2, ("R", R_14): 2,
-            ("L", L_1): 4, ("L", L_0): 4, ("L", L_2): 4, ("L", L_G): 4}
+            ("L", L_1): 4, ("L", L_0): 4, ("L", L_2): 4, ("L", L_G): 4, ("L", L_RADIO): 4,
+            ("L", L_3V): 5, ("L", L_24): 5, ("L", L_25): 5}
+    again = {5: [("R", R_G2)]}                 # holes from an earlier job that this job adds something to
     for side, names in (("L", LEFT), ("R", RIGHT)):
         for i, nm in enumerate(names[:NR]):
             x, y = hole_xy(side, i)
             j = used.get((side, i))
-            now = j is not None and (job == 0 or j == job)
+            now = j is not None and (job == 0 or j == job or (side, i) in again.get(job, []))
             before = j is not None and job and j < job
             r = 22 if now else 15
             d.ellipse([x - r, y - r, x + r, y + r], fill=(240, 200, 70) if now else (225, 205, 120) if before else (236, 236, 226),
@@ -236,8 +263,8 @@ def holes(job, name):
         if job:
             p.badge(bx, y1, n, r=28, size=34)
         else:                                  # the picture of everything: say which job, wire numbers repeat
-            jn = used[(side, i)]
-            lines = ["Job %d: %s" % (jn, lines[0])] + lines[1:]
+            jn = n if isinstance(n, str) else used[(side, i)]
+            lines = ["Job %s: %s" % (jn, lines[0])] + lines[1:]
             tx = bx - 28 if side == "R" else bx + 28
         for k, s in enumerate(lines):
             p.text((tx, y1 + 34 * (k - (len(lines) - 1) / 2)), s, 28, k == 0, fill=INK if k == 0 else GREY, anchor=anchor)
@@ -246,27 +273,35 @@ def holes(job, name):
         call("R", R_VIN, 1, RED, ["470 uF, + leg", "the hole printed 5V: this is VIN"], dy=-60)
         call("R", R_G, 1, BLACK, ["470 uF, − leg (stripe side)", "the 1 uF (2) goes across", "this leg and the + leg"], dy=10)
         call("R", R_3V, 3, ORANGE, ["10 uF, + leg", "its − leg goes onto", "the 470 uF's − leg"], dy=110)
-        call("R", R_G2, 4, BLACK, ["bare ground wire", "then laid back beside 13 to 17"], dy=0)
+        call("R", R_G2, 4, BLACK, ["bare ground wire", "then laid back beside 13 to 17"] +
+             (["the tilt sensor's ground goes onto it (job 5)"] if not job else []), dy=0)
     if job in (0, 2):
         for k, (i, n, col) in enumerate(((R_14, 1, PURPLE), (R_15, 2, BLUE), (R_16, 3, PURPLE), (R_17, 4, BLUE))):
             call("R", i, n, col, ["mic %d, through its 1 k" % n] + (["and a 2.2 nF from it to the ground wire"] if n == 1 else []))
     if job in (0, 4):
-        call("L", L_G, 4, BLACK, ["to Heltec GND"])
+        call("L", L_G, 5, BLACK, ["to Heltec GND"])
         call("L", L_0, 2, YELLOW, ["from Heltec 3, through 1 k"])
         call("L", L_1, 1, GREEN, ["to Heltec 4, through 1 k"])
-        call("L", L_2, 3, BLUE, ["to Heltec 6, through 1 k"])
-    if job in (0, 1, 2):
+        call("L", L_2, 3, BLUE, ["GPS pulse: from Heltec 41, 1 k"])
+        call("L", L_RADIO, 4, PURPLE, ["radio sending: from Heltec 6, 1 k"])
+    if job in (0, 5):
+        call("L", L_3V, 3, ORANGE, ["tilt sensor VCC", "tight underneath: a small joint,", "wire toward the middle"], dy=-90)
+        call("L", L_24, 1, YELLOW, ["tilt sensor SCL"])
+        call("L", L_25, 2, BLUE, ["tilt sensor SDA"], dy=60)
+    if job == 5:
+        call("R", R_G2, 4, BLACK, ["tilt sensor GND", "onto the bare ground wire"])
+    if job in (0, 1, 2, 5):
         # the ground wire, drawn beside the board's edge
         gx = BX1 + 70
         y0, y1 = hole_xy("R", R_17)[1] - 20, hole_xy("R", R_G2)[1]
         p.d.line([(gx, y0), (gx, y1)], fill=INK, width=8)
     title = {0: "Everything that goes on the Teensy", 1: "Job 1: capacitors and the ground wire", 2: "Job 2: the four mic wires",
-             4: "Job 4: the wires to the Heltec"}[job]
+             4: "Job 4: the wires to the Heltec", 5: "Job 5: the tilt sensor"}[job]
     p.text((1200, 70), title, 46, True, anchor="mm")
     p.text((1200, 130), ("every hole that gets used; all the others stay empty" if not job else "bright holes: this job" +
                          ("   |   pale yellow: done in an earlier job" if job > 1 else "")), 28, fill=GREY, anchor="mm")
     p.text((BX1 - 190, hole_xy("R", R_G)[1]), "not this one", 22, fill=GREY, anchor="rm")
-    if job in (0, 1, 2):
+    if job in (0, 1, 2, 5):
         p.text((BX1 + 90, hole_xy("R", R_13)[1] - 4), "ground", 24, fill=GREY)
         p.text((BX1 + 90, hole_xy("R", R_13)[1] + 24), "wire", 24, fill=GREY)
     # keep only the part with something in it, plus a margin
@@ -301,9 +336,9 @@ def cut_pads():
 
 def all_pictures():
     pics = {"overview": overview(), "cut": cut_pads(), "conn1": conn_job1(), "conn2": conn_job2(), "conn3": conn_job3(),
-            "conn4": conn_job4(), "holes1": holes(1, "tb_job1_holes.png"), "holes2": holes(2, "tb_job2_holes.png"),
-            "holes4": holes(4, "tb_job4_holes.png"), "holes_all": holes(0, "tb_holes_all.png")}
-    pics["conn5"] = IMG / "v2_job7_conn.png"      # the tilt sensor is wired exactly as in the first box
+            "conn4": conn_job4(), "conn5": conn_job5(), "holes1": holes(1, "tb_job1_holes.png"),
+            "holes2": holes(2, "tb_job2_holes.png"), "holes4": holes(4, "tb_job4_holes.png"),
+            "holes5": holes(5, "tb_job5_holes.png"), "holes_all": holes(0, "tb_holes_all.png")}
     pics["pods"] = IMG / "v2_pods_conn.png"
     return pics
 

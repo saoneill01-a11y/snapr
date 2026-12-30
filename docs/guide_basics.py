@@ -137,6 +137,8 @@ GLOSSARY = {
     "1 k": "1,000 ohms, the size of a resistor. Color bands: brown, black, red (or brown, black, black, brown).",
     "VIN": "The Teensy's power input. On the board it is printed 5V.",
     "3V": "The Teensy's own steady 3.3 volt supply. The mics run from it.",
+    "GPS pulse": "A short electrical pulse the GPS gives at the start of every second, exact to far less than a "
+                 "millionth of a second. SNAPR times shots against it.",
     "microSD card": "The small memory card the Teensy keeps its recordings on.",
     "Micro-USB": "The small flat USB plug the Teensy uses (not USB-C).",
     "Trace": "A thin line of copper on a board that joins two points.",
