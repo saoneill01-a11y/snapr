@@ -26,8 +26,11 @@ def read(path):
     raw = open(path, "rb").read()
     hdr = json.loads(raw[:512].decode("ascii", "replace").strip())
     n = hdr["n"]
-    x = np.frombuffer(raw[512:512 + 8 * n], "<u2").reshape(4, n).astype(float)
-    return hdr, x
+    x = np.frombuffer(raw[512:512 + 8 * n], "<u2").reshape(4, n)
+    # mic 1's samples carry two extra bits (firmware 0.3.0): 0x8000 the radio was sending, 0x4000 the GPS pulse was high
+    hdr["_radio"] = (x[0] & 0x8000) != 0
+    hdr["_pulse"] = (x[0] & 0x4000) != 0
+    return hdr, (x & 0x0FFF).astype(float)
 
 
 def demo(path, fs=100000, n=1800, pre=300):
@@ -74,6 +77,9 @@ def main():
             if h2.get("frame") != end:
                 sys.exit("these don't follow on without a gap: sample %s comes after %s" % (h2.get("frame"), end))
             x = np.concatenate([x, x2], axis=1)
+            for k in ("_radio", "_pulse"):
+                if k in hdr and k in h2:
+                    hdr[k] = np.concatenate([hdr[k], h2[k]])
             end += x2.shape[1]
         whole = True
     fs, pre, n = float(hdr["fs"]), int(hdr.get("pre", 300)), x.shape[1]
@@ -83,6 +89,9 @@ def main():
         us = (np.arange(n) - pre) * 1e6 / fs + (gap_us if i >= 2 else 0)
         volts = x[i] * 3.3 / 4096
         rest = np.mean(volts[:max(pre - 50, 8)])
+        radio = hdr.get("_radio")
+        if radio is not None and radio.any():      # gray band: the Heltec's radio was sending
+            ax.fill_between(us / 1000, -0.1, 3.4, where=radio[:n], color="#bbbbbb", alpha=0.45, lw=0)
         ax.plot(us / 1000, volts, lw=0.9, color="#1f4e9a")
         ax.axhline(rest, color="#999999", lw=0.6)
         trig = float(hdr.get("trig", 273)) * 3.3 / 4096
@@ -98,8 +107,9 @@ def main():
         ax.set_ylabel("mic %d (V)" % (i + 1))
         ax.set_ylim(-0.1, 3.4)
         ax.grid(alpha=0.25)
-    axes[0].set_title("%s   event %s   %.0f samples a second   (dashed orange: the old trigger level; dotted: where it was first passed)"
-                      % (path.split("/")[-1], hdr.get("event", "?"), fs), fontsize=10)
+    axes[0].set_title("%s   event %s   %.0f samples a second   (dashed orange: the old trigger level; dotted: where it was first passed%s)"
+                      % (path.split("/")[-1], hdr.get("event", "?"), fs,
+                         "; gray: the radio was sending" if hdr.get("_radio") is not None and hdr["_radio"].any() else ""), fontsize=10)
     axes[-1].set_xlabel("milliseconds from the sample that set the recording off")
     if whole or pre == 0: axes[-1].set_xlim(-pre * 1000.0 / fs, (n - pre) * 1000.0 / fs)
     else: axes[-1].set_xlim(-1.5, 6)

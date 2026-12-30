@@ -12,13 +12,13 @@ static_assert((RING & (RING - 1)) == 0, "RING must be a power of 2");
 static_assert(PRE <= POST, "the part before the trigger is copied while the part after it comes in");
 static_assert(RING > 4 * NEV, "the ring must still hold the part before the trigger while it is copied");
 
-FASTRUN int Catcher::feed(const uint16_t x[4]) {
+FASTRUN int Catcher::feed(const uint16_t x[4], uint16_t tag) {
   const uint32_t f = frameNo;
   uint16_t *r = ring[f & (RING - 1)];
   bool loud = false;
   int who = -1;
   for (int i = 0; i < 4; i++) {
-    r[i] = x[i];
+    r[i] = i ? x[i] : (uint16_t)(x[i] | tag);
     int32_t d = (int32_t)x[i] - (restQ8[i] >> 8);
     if (d < 0) d = -d;
     if (d > trigCounts && !loud) { loud = true; who = i; }
@@ -51,7 +51,7 @@ FASTRUN int Catcher::feed(const uint16_t x[4]) {
       [[fallthrough]];
     case CAPTURING: {
       uint16_t *d = cur->s[idx++];
-      d[0] = x[0]; d[1] = x[1]; d[2] = x[2]; d[3] = x[3];
+      d[0] = (uint16_t)(x[0] | tag); d[1] = x[1]; d[2] = x[2]; d[3] = x[3];
       for (int k = 0; k < 2 && preDone < PRE; k++, preDone++) {     // the part before the trigger, two samples at a time
         const uint16_t *p = ring[(cur->firstFrame + preDone) & (RING - 1)];
         uint16_t *q = cur->s[preDone];

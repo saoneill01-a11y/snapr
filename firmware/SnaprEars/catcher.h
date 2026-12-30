@@ -18,6 +18,10 @@ static const int POST = 1500;              // and after it: 15 ms (the first tar
 static const int NEV = PRE + POST;         // samples in one slot
 static const int NSLOT = 16;               // slots: 16 x 18 ms = 288 ms of sound waiting to be looked at
 
+static const uint16_t TAG_RADIO = 0x8000;  // in mic 1's sample: the Heltec's radio was sending
+static const uint16_t TAG_PULSE = 0x4000;  // in mic 1's sample: the GPS's pulse was high
+static const uint16_t SAMPLE_MASK = 0x0FFF;
+
 struct Slot {
   uint16_t s[NEV][4];        // the samples, 4 mics each
   uint32_t firstFrame;       // which sample since start-up s[0] is
@@ -47,8 +51,10 @@ struct Catcher {
   volatile bool armed = false;             // false: samples go into the ring, nothing is recorded
   volatile bool forceNow = false;          // record now, without a bang (the rec command)
 
-  // one sample of all four mics; call it from the sampling interrupt. Returns 1 on the sample that starts a bang.
-  int feed(const uint16_t x[4]);
+  // one sample of all four mics (12-bit); call it from the sampling interrupt. Returns 1 on the sample that starts
+  // a bang. `tag` is kept in the spare top bits of mic 1's sample (TAG_ bits below): it rides along into the
+  // recording and plays no part in the trigger.
+  int feed(const uint16_t x[4], uint16_t tag = 0);
 
   // for the main program: the oldest slot that is full, and giving it back
   int waiting() const { return (int)(wr - rd); }
